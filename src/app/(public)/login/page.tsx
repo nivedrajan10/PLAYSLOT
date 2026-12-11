@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { Mail, Phone, Smartphone, Zap } from "lucide-react";
+import { Eye, EyeOff, Lock, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,13 +15,9 @@ function PlayerLoginForm() {
   const searchParams = useSearchParams();
   const nextUrl = searchParams.get("next") || "/";
 
-  const [tab, setTab] = useState<"email" | "otp">("email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [phone, setPhone] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpCode, setOtpCode] = useState("");
-  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
   async function handleEmailLogin(e: React.FormEvent) {
@@ -31,89 +27,18 @@ function PlayerLoginForm() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, portal: "USER" }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error ?? "Login failed");
-        return;
-      }
-      toast.success(`Welcome back, ${data.user.name}!`);
-      router.push(nextUrl);
-      router.refresh();
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleRequestOtp() {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/auth/otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error ?? "Failed to send OTP");
-        return;
-      }
-      setOtpSent(true);
-      if (data.devOtp) {
-        setDevOtpHint(data.devOtp);
-        toast.info(`Dev OTP code: ${data.devOtp}`);
-      } else {
-        toast.success("OTP sent to your mobile");
-      }
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleVerifyOtp(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    try {
-      const res = await fetch("/api/auth/otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, code: otpCode }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error ?? "OTP verification failed");
-        return;
-      }
-      toast.success(`Signed in as ${data.user.name}`);
-      router.push(nextUrl);
-      router.refresh();
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleGoogleSignIn() {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/auth/google", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: "arjun@playslot.in",
-          name: "Arjun Sharma",
+          email: email.trim(),
+          password,
+          portal: "USER",
         }),
       });
       const data = await res.json();
-      if (data.redirectUrl) {
-        window.location.href = data.redirectUrl;
-        return;
-      }
       if (!res.ok) {
-        toast.error(data.error ?? "Google sign-in failed");
+        toast.error(data.error ?? "Invalid email or password");
         return;
       }
-      toast.success(`Signed in with Google as ${data.user.name}`);
+      toast.success(`Welcome back, ${data.user.name}!`);
       router.push(nextUrl);
       router.refresh();
     } finally {
@@ -136,135 +61,59 @@ function PlayerLoginForm() {
 
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">Player Sign In</CardTitle>
+          <CardTitle className="text-2xl">Sign In</CardTitle>
           <CardDescription>
-            Book turfs, courts &amp; swimming lanes in seconds.
+            Sign in with your registered email and password to book slots and manage reservations.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 rounded-xl bg-muted p-1">
-            <button
-              type="button"
-              onClick={() => setTab("email")}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-all ${
-                tab === "email" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground"
-              }`}
-            >
-              <Mail className="h-3.5 w-3.5" /> Email &amp; Password
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("otp")}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-all ${
-                tab === "otp" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground"
-              }`}
-            >
-              <Smartphone className="h-3.5 w-3.5" /> Phone OTP
-            </button>
-          </div>
-
-          {tab === "email" ? (
-            <form onSubmit={handleEmailLogin} className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="arjun@playslot.in"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="password">Password</Label>
+          <form onSubmit={handleEmailLogin} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="email">Email Address</Label>
+              <Input
+                id="email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="password">Password</Label>
+              <div className="relative">
                 <Input
                   id="password"
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   required
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder="Enter your password"
+                  className="pr-10"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
-              <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? "Signing in..." : "Sign In"}
-              </Button>
-            </form>
-          ) : (
-            <form onSubmit={handleVerifyOtp} className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="phone">Mobile Number</Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="phone"
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+919811111101"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleRequestOtp}
-                    disabled={loading || !phone}
-                  >
-                    <Phone className="h-4 w-4" />
-                    {otpSent ? "Resend" : "Send OTP"}
-                  </Button>
-                </div>
-              </div>
-              {otpSent && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="otp">6-Digit OTP</Label>
-                  <Input
-                    id="otp"
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="123456"
-                    maxLength={6}
-                    required
-                  />
-                  {devOtpHint && (
-                    <p className="text-xs text-primary font-medium">
-                      Local Dev OTP: {devOtpHint}
-                    </p>
-                  )}
-                  <Button type="submit" className="w-full" disabled={loading}>
-                    Verify &amp; Sign In
-                  </Button>
-                </div>
-              )}
-            </form>
-          )}
-
-          <div className="relative py-1">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t border-border" />
             </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-card px-2 text-muted-foreground">or</span>
-            </div>
-          </div>
+            <Button type="submit" className="w-full" size="lg" disabled={loading}>
+              <Lock className="h-4 w-4" />
+              {loading ? "Signing in..." : "Sign In"}
+            </Button>
+          </form>
 
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full"
-            onClick={handleGoogleSignIn}
-            disabled={loading}
-          >
-            Continue with Google
-          </Button>
-
-          <div className="flex items-center justify-center text-xs text-muted-foreground pt-2">
-            <span>
-              New player?{" "}
-              <Link href="/signup" className="font-semibold text-primary hover:underline">
-                Create account
-              </Link>
-            </span>
+          <div className="border-t border-border pt-4 text-center text-xs text-muted-foreground">
+            Don&apos;t have an account yet?{" "}
+            <Link href="/signup" className="font-semibold text-primary hover:underline">
+              Create your free account
+            </Link>
           </div>
         </CardContent>
       </Card>

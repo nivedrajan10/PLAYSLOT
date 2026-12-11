@@ -38,6 +38,17 @@ export async function POST(request: Request) {
     }
 
     const { name, email, phone, city, password, portal } = parsed.data;
+    const configuredAdminEmail = process.env.ADMIN_EMAIL?.toLowerCase().trim();
+    const configuredSuperEmail = process.env.SUPER_ADMIN_EMAIL?.toLowerCase().trim();
+    if (
+      (configuredAdminEmail && email === configuredAdminEmail) ||
+      (configuredSuperEmail && email === configuredSuperEmail)
+    ) {
+      return NextResponse.json(
+        { error: "This email is reserved and cannot be used for player signup" },
+        { status: 403 }
+      );
+    }
     const cleanPhone = phone && phone.trim().length > 0 ? phone.trim() : null;
 
     const existing = await prisma.user.findFirst({
