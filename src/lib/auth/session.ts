@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
+  REMEMBER_ME_MAX_AGE_SEC,
   SESSION_COOKIE_NAME,
   signSessionToken,
   verifySessionToken,
@@ -85,15 +86,17 @@ export async function requireRole(
 
 export async function attachSessionCookie(
   response: NextResponse,
-  payload: SessionPayload
+  payload: SessionPayload,
+  options?: { rememberMe?: boolean }
 ): Promise<NextResponse> {
-  const token = await signSessionToken(payload);
+  const rememberMe = options?.rememberMe ?? payload.rememberMe ?? true;
+  const token = await signSessionToken({ ...payload, rememberMe }, { rememberMe });
   response.cookies.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: 60 * 60 * 24 * 7,
+    ...(rememberMe ? { maxAge: REMEMBER_ME_MAX_AGE_SEC } : {}),
   });
   return response;
 }

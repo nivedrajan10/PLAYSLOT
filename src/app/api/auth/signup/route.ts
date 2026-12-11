@@ -37,7 +37,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { name, email, phone, city, password, portal } = parsed.data;
+    const { name, email, phone, city, password, portal, rememberMe } = parsed.data;
     const configuredAdminEmail = process.env.ADMIN_EMAIL?.toLowerCase().trim();
     const configuredSuperEmail = process.env.SUPER_ADMIN_EMAIL?.toLowerCase().trim();
     if (
@@ -111,13 +111,17 @@ export async function POST(request: Request) {
       { status: 201 }
     );
 
-    return attachSessionCookie(response, {
-      sub: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.roleName as UserRole,
-      status: user.status,
-    });
+    return attachSessionCookie(
+      response,
+      {
+        sub: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.roleName as UserRole,
+        status: user.status,
+      },
+      { rememberMe }
+    );
   } catch (err) {
     console.error("Signup error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

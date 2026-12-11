@@ -4,6 +4,7 @@ export const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address").transform((v) => v.toLowerCase()),
   password: z.string().min(6, "Password must be at least 6 characters"),
   portal: z.enum(["USER", "VENUE_ADMIN", "SUPER_ADMIN"]),
+  rememberMe: z.boolean().optional().default(true),
 });
 
 export const signupSchema = z.object({
@@ -17,6 +18,7 @@ export const signupSchema = z.object({
   city: z.string().max(60).optional(),
   password: z.string().min(8, "Password must be at least 8 characters"),
   portal: z.enum(["USER"]).default("USER"),
+  rememberMe: z.boolean().optional().default(true),
 });
 
 export const otpRequestSchema = z.object({

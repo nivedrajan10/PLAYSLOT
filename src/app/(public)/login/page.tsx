@@ -2,23 +2,33 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Eye, EyeOff, Lock, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { GoogleSignInButton } from "@/components/auth/google-signin-button";
+import { getOAuthErrorMessage } from "@/lib/auth/oauth-errors";
 
 function PlayerLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextUrl = searchParams.get("next") || "/";
+  const oauthError = getOAuthErrorMessage(searchParams.get("error"));
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (oauthError) {
+      toast.error(oauthError);
+    }
+  }, [oauthError]);
 
   async function handleEmailLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -31,6 +41,7 @@ function PlayerLoginForm() {
           email: email.trim(),
           password,
           portal: "USER",
+          rememberMe,
         }),
       });
       const data = await res.json();
@@ -67,10 +78,29 @@ function PlayerLoginForm() {
         <CardHeader>
           <CardTitle className="text-2xl">Sign In</CardTitle>
           <CardDescription>
-            Sign in with your registered email and password to book slots and manage reservations.
+            Continue with Google or sign in with your email and password.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {oauthError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            >
+              {oauthError}
+            </div>
+          )}
+
+          <GoogleSignInButton rememberMe={rememberMe} next={nextUrl} portal="USER" />
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-border" />
+            <span className="mx-3 shrink-0 text-xs uppercase tracking-wider text-muted-foreground">
+              or continue with email
+            </span>
+            <div className="flex-grow border-t border-border" />
+          </div>
+
           <form onSubmit={handleEmailLogin} className="space-y-3.5">
             <div className="space-y-1.5">
               <Label htmlFor="email">Email Address</Label>
@@ -106,6 +136,21 @@ function PlayerLoginForm() {
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
+            </div>
+            <div className="flex items-center justify-between pt-0.5">
+              <label
+                htmlFor="remember-me"
+                className="flex cursor-pointer items-center gap-2 text-sm text-foreground select-none"
+              >
+                <input
+                  id="remember-me"
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                />
+                <span>Remember me for 30 days</span>
+              </label>
             </div>
             <Button type="submit" className="w-full" size="lg" disabled={loading}>
               <Lock className="h-4 w-4" />

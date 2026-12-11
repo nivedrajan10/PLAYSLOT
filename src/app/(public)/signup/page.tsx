@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { GoogleSignInButton } from "@/components/auth/google-signin-button";
 
 export default function PlayerSignupPage() {
   const router = useRouter();
@@ -18,6 +19,7 @@ export default function PlayerSignupPage() {
   const [city, setCity] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -39,6 +41,7 @@ export default function PlayerSignupPage() {
           city: city.trim(),
           password,
           portal: "USER",
+          rememberMe,
         }),
       });
       const data = await res.json();
@@ -71,10 +74,20 @@ export default function PlayerSignupPage() {
         <CardHeader>
           <CardTitle className="text-2xl">Create Account</CardTitle>
           <CardDescription>
-            Register with your email and password to book sports courts and manage your slots.
+            Sign up quickly with Google or register with your email and password.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          <GoogleSignInButton rememberMe={rememberMe} next="/" portal="USER" />
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-border" />
+            <span className="mx-3 shrink-0 text-xs uppercase tracking-wider text-muted-foreground">
+              or register with email
+            </span>
+            <div className="flex-grow border-t border-border" />
+          </div>
+
           <form onSubmit={handleSubmit} className="space-y-3.5">
             <div className="space-y-1.5">
               <Label htmlFor="name">Full Name</Label>
@@ -157,12 +170,25 @@ export default function PlayerSignupPage() {
                 placeholder="Re-enter your password"
               />
             </div>
+            <label
+              htmlFor="signup-remember-me"
+              className="flex cursor-pointer items-center gap-2 pt-0.5 text-sm text-foreground select-none"
+            >
+              <input
+                id="signup-remember-me"
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+              />
+              <span>Keep me signed in for 30 days</span>
+            </label>
             <Button type="submit" className="w-full" size="lg" disabled={loading}>
               <UserPlus className="h-4 w-4" />
               {loading ? "Creating account..." : "Create Account"}
             </Button>
           </form>
-          <p className="mt-4 text-center text-xs text-muted-foreground">
+          <p className="mt-2 text-center text-xs text-muted-foreground">
             Already have an account?{" "}
             <Link href="/login" className="font-semibold text-primary hover:underline">
               Sign in

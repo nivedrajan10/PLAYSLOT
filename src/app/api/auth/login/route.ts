@@ -31,7 +31,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { email, password, portal } = parsed.data;
+    const { email, password, portal, rememberMe } = parsed.data;
     const user = await prisma.user.findUnique({ where: { email } });
 
     if (!user || !user.passwordHash) {
@@ -88,7 +88,7 @@ export async function POST(request: Request) {
       action: "USER_LOGIN",
       entityType: "User",
       entityId: user.id,
-      metadata: { portal },
+      metadata: { portal, rememberMe },
       ipAddress: ip,
     });
 
@@ -101,6 +101,7 @@ export async function POST(request: Request) {
 
     const response = NextResponse.json({
       redirectTo,
+      rememberMe,
       user: {
         id: user.id,
         email: user.email,
@@ -110,13 +111,17 @@ export async function POST(request: Request) {
       },
     });
 
-    return attachSessionCookie(response, {
-      sub: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.roleName as UserRole,
-      status: user.status,
-    });
+    return attachSessionCookie(
+      response,
+      {
+        sub: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.roleName as UserRole,
+        status: user.status,
+      },
+      { rememberMe }
+    );
   } catch (err) {
     console.error("Login error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

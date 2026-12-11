@@ -1,21 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { Building2, Eye, EyeOff, Lock, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { GoogleSignInButton } from "@/components/auth/google-signin-button";
+import { getOAuthErrorMessage } from "@/lib/auth/oauth-errors";
 
-export default function VenueAdminLoginPage() {
+function AdminLoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const oauthError = getOAuthErrorMessage(searchParams.get("error"));
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (oauthError) {
+      toast.error(oauthError);
+    }
+  }, [oauthError]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -28,6 +40,7 @@ export default function VenueAdminLoginPage() {
           email: email.trim(),
           password,
           portal: "VENUE_ADMIN",
+          rememberMe,
         }),
       });
       const data = await res.json();
@@ -70,6 +83,30 @@ export default function VenueAdminLoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {oauthError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            >
+              {oauthError}
+            </div>
+          )}
+
+          <GoogleSignInButton
+            rememberMe={rememberMe}
+            next="/admin/dashboard"
+            portal="VENUE_ADMIN"
+            label="Continue with Google (Admin)"
+          />
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-border" />
+            <span className="mx-3 shrink-0 text-xs uppercase tracking-wider text-muted-foreground">
+              or sign in with password
+            </span>
+            <div className="flex-grow border-t border-border" />
+          </div>
+
           <form onSubmit={handleSubmit} className="space-y-3">
             <div className="space-y-1.5">
               <Label htmlFor="email">Owner Email</Label>
@@ -104,6 +141,19 @@ export default function VenueAdminLoginPage() {
                 </button>
               </div>
             </div>
+            <label
+              htmlFor="admin-remember-me"
+              className="flex cursor-pointer items-center gap-2 pt-0.5 text-sm text-foreground select-none"
+            >
+              <input
+                id="admin-remember-me"
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+              />
+              <span>Remember me for 30 days</span>
+            </label>
             <Button type="submit" className="w-full" disabled={loading}>
               <Lock className="h-4 w-4" />
               {loading ? "Signing in..." : "Sign In as Admin"}
@@ -111,10 +161,18 @@ export default function VenueAdminLoginPage() {
           </form>
 
           <p className="text-center text-xs text-muted-foreground pt-1">
-            Restricted to the single authorized owner email.
+            Restricted to authorized sports center admin emails.
           </p>
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+export default function VenueAdminLoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
+      <AdminLoginForm />
+    </Suspense>
   );
 }

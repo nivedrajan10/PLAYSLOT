@@ -14,6 +14,7 @@ export default function SuperAdminLoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -23,7 +24,12 @@ export default function SuperAdminLoginPage() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, portal: "SUPER_ADMIN" }),
+        body: JSON.stringify({
+          email,
+          password,
+          portal: "SUPER_ADMIN",
+          rememberMe,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -88,6 +94,19 @@ export default function SuperAdminLoginPage() {
                 placeholder="••••••••"
               />
             </div>
+            <label
+              htmlFor="super-admin-remember-me"
+              className="flex cursor-pointer items-center gap-2 pt-0.5 text-sm text-foreground select-none"
+            >
+              <input
+                id="super-admin-remember-me"
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+              />
+              <span>Remember me for 30 days</span>
+            </label>
             <Button type="submit" className="w-full" disabled={loading}>
               {loading ? "Verifying..." : "Enter Governance Console"}
             </Button>
