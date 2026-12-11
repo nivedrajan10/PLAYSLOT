@@ -79,7 +79,6 @@ async function main() {
     create: {
       name: "PlaySlot Admin",
       email: adminEmail,
-      phone: "+919800000010",
       passwordHash: adminHash,
       roleId: venueAdminRole.id,
       roleName: "VENUE_ADMIN",
