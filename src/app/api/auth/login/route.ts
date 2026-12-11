@@ -49,25 +49,32 @@ export async function POST(request: Request) {
       );
     }
 
-    // Strict 3-portal isolation: prevent logging in from the wrong role's login page
-    if (user.roleName !== portal) {
-      return NextResponse.json(
-        {
-          error: `This account belongs to ${user.roleName.replace("_", " ")} and cannot sign in via the ${portal.replace("_", " ")} portal.`,
-        },
-        { status: 403 }
-      );
-    }
+    const configuredAdminEmail = process.env.ADMIN_EMAIL?.toLowerCase().trim();
 
     // Enforce single authorized Admin email when configured
-    const configuredAdminEmail = process.env.ADMIN_EMAIL?.toLowerCase().trim();
     if (
-      portal === "VENUE_ADMIN" &&
+      user.roleName === "VENUE_ADMIN" &&
       configuredAdminEmail &&
       user.email !== configuredAdminEmail
     ) {
       return NextResponse.json(
         { error: "Access restricted to the sole authorized owner email." },
+        { status: 403 }
+      );
+    }
+
+    // Strict portal isolation:
+    // - Regular users cannot sign in via /admin/login or /super-admin/login
+    // - Super Admin must use /super-admin/login
+    // - Sole Owner Admin (VENUE_ADMIN) can sign in via /admin/login OR the main /login page
+    const isOwnerSigningInFromMain =
+      portal === "USER" && user.roleName === "VENUE_ADMIN";
+
+    if (user.roleName !== portal && !isOwnerSigningInFromMain) {
+      return NextResponse.json(
+        {
+          error: `This account belongs to ${user.roleName.replace("_", " ")} and cannot sign in via the ${portal.replace("_", " ")} portal.`,
+        },
         { status: 403 }
       );
     }
@@ -99,7 +106,15 @@ export async function POST(request: Request) {
       ipAddress: ip,
     });
 
+    const redirectTo =
+      user.roleName === "VENUE_ADMIN"
+        ? "/admin/dashboard"
+        : user.roleName === "SUPER_ADMIN"
+        ? "/super-admin/dashboard"
+        : "/";
+
     const response = NextResponse.json({
+      redirectTo,
       user: {
         id: user.id,
         email: user.email,

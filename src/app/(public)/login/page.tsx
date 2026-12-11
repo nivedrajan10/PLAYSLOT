@@ -39,7 +39,11 @@ function PlayerLoginForm() {
         return;
       }
       toast.success(`Welcome back, ${data.user.name}!`);
-      router.push(nextUrl);
+      const destination =
+        data.user.role === "VENUE_ADMIN"
+          ? "/admin/dashboard"
+          : nextUrl;
+      router.push(destination);
       router.refresh();
     } finally {
       setLoading(false);

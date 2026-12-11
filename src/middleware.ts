@@ -86,7 +86,17 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // 4. User Protected Pages
+  // 4. Redirect already-signed-in users visiting /login
+  if (pathname === "/login" && session) {
+    if (session.role === "VENUE_ADMIN") {
+      return NextResponse.redirect(new URL("/admin/dashboard", request.url));
+    }
+    if (session.role === "USER") {
+      return NextResponse.redirect(new URL("/", request.url));
+    }
+  }
+
+  // 5. User Protected Pages
   if (USER_PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     if (!session) {
       const loginUrl = new URL("/login", request.url);
