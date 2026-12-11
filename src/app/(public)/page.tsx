@@ -215,14 +215,11 @@ export default async function HomePage() {
             <MapPin className="h-10 w-10 text-primary mx-auto" />
             <h3 className="font-display text-lg font-bold">No sports centers listed yet</h3>
             <p className="text-sm text-muted-foreground max-w-md mx-auto">
-              Only authorized Admin accounts can add and configure sports centers. Once added, centers appear here instantly for live slot booking.
+              New sports centers and live court slots are added regularly. Check back soon or explore available sports above.
             </p>
             <div className="flex justify-center gap-2 pt-1">
               <Button asChild size="sm">
-                <Link href="/admin/login">Admin Sign In</Link>
-              </Button>
-              <Button asChild variant="outline" size="sm">
-                <Link href="/explore">Search Centers</Link>
+                <Link href="/explore">Explore Sports</Link>
               </Button>
             </div>
           </div>
@@ -276,14 +273,14 @@ export default async function HomePage() {
           <div className="flex items-center gap-3">
             <CalendarCheck className="h-6 w-6 text-primary shrink-0" />
             <div>
-              <p className="font-display font-bold text-sm">Sports Center Administrator</p>
+              <p className="font-display font-bold text-sm">Ready for your next match?</p>
               <p className="text-xs text-muted-foreground">
-                Add centers, set court prices, manage recurring corporate bookings, and view revenue analytics.
+                Create a free player account to lock slots, manage bookings, and split costs with friends.
               </p>
             </div>
           </div>
-          <Button asChild size="sm" variant="outline">
-            <Link href="/admin/login">Open Admin Portal</Link>
+          <Button asChild size="sm">
+            <Link href="/signup">Create Player Account</Link>
           </Button>
         </div>
       </section>

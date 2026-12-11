@@ -1,14 +1,14 @@
 import { z } from "zod";
 
 export const loginSchema = z.object({
-  email: z.string().email("Enter a valid email address").transform((v) => v.toLowerCase().trim()),
+  email: z.string().trim().email("Enter a valid email address").transform((v) => v.toLowerCase()),
   password: z.string().min(6, "Password must be at least 6 characters"),
   portal: z.enum(["USER", "VENUE_ADMIN", "SUPER_ADMIN"]),
 });
 
 export const signupSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters").max(80),
-  email: z.string().email("Enter a valid email address").transform((v) => v.toLowerCase().trim()),
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
+  email: z.string().trim().email("Enter a valid email address").transform((v) => v.toLowerCase()),
   phone: z
     .string()
     .regex(/^[0-9+\-\s]{8,15}$/, "Enter a valid phone number")

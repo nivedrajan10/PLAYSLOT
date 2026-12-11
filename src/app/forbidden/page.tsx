@@ -12,11 +12,9 @@ export default async function ForbiddenPage({
   const required = params.required ?? "authorized";
 
   const loginMap: Record<string, { label: string; href: string }> = {
-    SUPER_ADMIN: { label: "Super Admin Login", href: "/super-admin/login" },
-    VENUE_ADMIN: { label: "Venue Admin Login", href: "/admin/login" },
     USER: { label: "Player Login", href: "/login" },
   };
-  const target = loginMap[required] ?? { label: "Go Home", href: "/" };
+  const target = loginMap[required] ?? { label: "Player Login", href: "/login" };
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-background">

@@ -68,9 +68,10 @@ async function main() {
     bcrypt.hash(superPassword, 10),
   ]);
 
-  await prisma.user.upsert({
+  const adminUser = await prisma.user.upsert({
     where: { email: adminEmail },
     update: {
+      passwordHash: adminHash,
       roleId: venueAdminRole.id,
       roleName: "VENUE_ADMIN",
       status: "ACTIVE",
@@ -85,6 +86,30 @@ async function main() {
       status: "ACTIVE",
     },
   });
+
+  // Enforce single Admin account: reassign any venues from old admin emails and remove extras
+  const oldAdmins = await prisma.user.findMany({
+    where: { roleName: "VENUE_ADMIN", email: { not: adminEmail } },
+    select: { id: true },
+  });
+  if (oldAdmins.length > 0) {
+    const oldIds = oldAdmins.map((a) => a.id);
+    await prisma.venue.updateMany({
+      where: { ownerId: { in: oldIds } },
+      data: { ownerId: adminUser.id },
+    });
+    await prisma.recurringBooking.updateMany({
+      where: { createdById: { in: oldIds } },
+      data: { createdById: adminUser.id },
+    });
+    await prisma.auditLog.updateMany({
+      where: { actorId: { in: oldIds } },
+      data: { actorId: null },
+    });
+    await prisma.user.deleteMany({
+      where: { id: { in: oldIds } },
+    });
+  }
 
   await prisma.user.upsert({
     where: { email: superEmail },

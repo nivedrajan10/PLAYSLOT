@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Building2, Lock, Zap } from "lucide-react";
+import { Building2, Eye, EyeOff, Lock, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +14,7 @@ export default function VenueAdminLoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -23,7 +24,11 @@ export default function VenueAdminLoginPage() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, portal: "VENUE_ADMIN" }),
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          portal: "VENUE_ADMIN",
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -50,7 +55,7 @@ export default function VenueAdminLoginPage() {
         </span>
         Play<span className="text-primary">Slot</span>
         <span className="text-xs font-semibold rounded-full bg-primary/15 text-primary px-2.5 py-0.5">
-          Admin Only
+          Owner Access
         </span>
       </Link>
 
@@ -61,32 +66,43 @@ export default function VenueAdminLoginPage() {
           </div>
           <CardTitle className="text-2xl">Admin Sign In</CardTitle>
           <CardDescription>
-            Sign in with your administrator credentials to add sports centers, configure courts, and manage slot bookings.
+            Authorized owner login only. Manage sports centers, courts, and slot availability.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <form onSubmit={handleSubmit} className="space-y-3">
             <div className="space-y-1.5">
-              <Label htmlFor="email">Admin Email</Label>
+              <Label htmlFor="email">Owner Email</Label>
               <Input
                 id="email"
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@playslot.in"
+                placeholder="you@example.com"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="password">Admin Password</Label>
-              <Input
-                id="password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-              />
+              <Label htmlFor="password">Password</Label>
+              <div className="relative">
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
             <Button type="submit" className="w-full" disabled={loading}>
               <Lock className="h-4 w-4" />
@@ -94,12 +110,9 @@ export default function VenueAdminLoginPage() {
             </Button>
           </form>
 
-          <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
-            <span>Authorized Admin access only</span>
-            <Link href="/login" className="hover:text-foreground">
-              Player Login
-            </Link>
-          </div>
+          <p className="text-center text-xs text-muted-foreground pt-1">
+            Restricted to the single authorized owner email.
+          </p>
         </CardContent>
       </Card>
     </div>

@@ -59,6 +59,19 @@ export async function POST(request: Request) {
       );
     }
 
+    // Enforce single authorized Admin email when configured
+    const configuredAdminEmail = process.env.ADMIN_EMAIL?.toLowerCase().trim();
+    if (
+      portal === "VENUE_ADMIN" &&
+      configuredAdminEmail &&
+      user.email !== configuredAdminEmail
+    ) {
+      return NextResponse.json(
+        { error: "Access restricted to the sole authorized owner email." },
+        { status: 403 }
+      );
+    }
+
     if (user.status === "PENDING_APPROVAL") {
       return NextResponse.json(
         {

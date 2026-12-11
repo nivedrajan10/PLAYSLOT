@@ -88,12 +88,6 @@ export function PublicShell({
           </div>
 
           <div className="flex items-center gap-2">
-            <Link
-              href="/admin/login"
-              className="hidden lg:inline-flex text-xs font-medium text-muted-foreground hover:text-primary px-2 py-1"
-            >
-              List Your Venue
-            </Link>
             <ThemeToggle />
 
             {user ? (
@@ -164,8 +158,8 @@ export function PublicShell({
           </div>
           <div className="flex items-center gap-4">
             <Link href="/explore" className="hover:text-foreground">Explore Venues</Link>
-            <Link href="/admin/login" className="hover:text-foreground">Venue Partner Login</Link>
-            <Link href="/super-admin/login" className="hover:text-foreground">Platform Admin</Link>
+            <Link href="/bookings" className="hover:text-foreground">My Bookings</Link>
+            <Link href="/login" className="hover:text-foreground">Sign In</Link>
           </div>
         </div>
       </footer>

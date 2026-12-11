@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { Mail, Phone, ShieldCheck, Smartphone, Zap } from "lucide-react";
+import { Mail, Phone, Smartphone, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -258,16 +258,13 @@ function PlayerLoginForm() {
             Continue with Google
           </Button>
 
-          <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
+          <div className="flex items-center justify-center text-xs text-muted-foreground pt-2">
             <span>
               New player?{" "}
               <Link href="/signup" className="font-semibold text-primary hover:underline">
                 Create account
               </Link>
             </span>
-            <Link href="/admin/login" className="inline-flex items-center gap-1 hover:text-foreground">
-              <ShieldCheck className="h-3.5 w-3.5" /> Admin Login
-            </Link>
           </div>
         </CardContent>
       </Card>
