@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
+import { put } from "@vercel/blob";
 import { requireRole } from "@/lib/auth/session";
 import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 
@@ -41,13 +42,20 @@ export async function POST(request: Request) {
       );
     }
 
+    const fileName = `venues/${crypto.randomUUID()}${ext}`;
+
+    if (process.env.BLOB_READ_WRITE_TOKEN) {
+      const blob = await put(fileName, file, { access: "public" });
+      return NextResponse.json({ url: blob.url }, { status: 201 });
+    }
+
     const buffer = Buffer.from(await file.arrayBuffer());
-    const fileName = `${crypto.randomUUID()}${ext}`;
+    const localName = `${crypto.randomUUID()}${ext}`;
     const uploadDir = path.join(process.cwd(), "public", "uploads");
     await fs.mkdir(uploadDir, { recursive: true });
-    await fs.writeFile(path.join(uploadDir, fileName), buffer);
+    await fs.writeFile(path.join(uploadDir, localName), buffer);
 
-    return NextResponse.json({ url: `/uploads/${fileName}` }, { status: 201 });
+    return NextResponse.json({ url: `/uploads/${localName}` }, { status: 201 });
   } catch (err) {
     console.error("Upload error:", err);
     return NextResponse.json({ error: "Upload failed" }, { status: 500 });
