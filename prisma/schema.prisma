@@ -1,0 +1,484 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// ROLES & USERS
+// -----------------------------------------------------------------------------
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique // USER | VENUE_ADMIN | SUPER_ADMIN
+  description String?
+  permissions String   @default("[]") // JSON array of permission strings
+  createdAt   DateTime @default(now())
+  users       User[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  phone        String?  @unique
+  name         String
+  passwordHash String?
+  avatarUrl    String?
+  googleId     String?  @unique
+  roleId       String
+  role         Role     @relation(fields: [roleId], references: [id])
+  roleName     String   @default("USER") // Denormalized for fast indexed filtering: USER | VENUE_ADMIN | SUPER_ADMIN
+  status       String   @default("ACTIVE") // ACTIVE | PENDING_APPROVAL | REJECTED | SUSPENDED | BANNED
+  city         String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  ownedVenues      Venue[]
+  bookings         Booking[]
+  slotLocks        SlotLock[]
+  reviews          Review[]
+  favorites        Favorite[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]         @relation("AuditActor")
+  disputeReports   DisputeReport[]    @relation("DisputeReporter")
+  resolvedDisputes DisputeReport[]    @relation("DisputeResolver")
+  recurringCreated RecurringBooking[]
+
+  @@index([roleName, status])
+  @@index([city])
+}
+
+model OtpCode {
+  id        String   @id @default(cuid())
+  phone     String
+  codeHash  String
+  expiresAt DateTime
+  consumed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([phone, expiresAt])
+}
+
+// -----------------------------------------------------------------------------
+// SPORTS CATALOG & VENUES
+// -----------------------------------------------------------------------------
+
+model Sport {
+  id                 String   @id @default(cuid())
+  name               String   @unique
+  slug               String   @unique
+  icon               String   @default("Trophy") // Lucide icon name or emoji
+  emoji              String   @default("⚽")
+  description        String?
+  rules              String?
+  defaultDurationMin Int      @default(60)
+  isActive           Boolean  @default(true)
+  sortOrder          Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  courts Court[]
+
+  @@index([isActive, sortOrder])
+}
+
+model Venue {
+  id                 String   @id @default(cuid())
+  ownerId            String
+  owner              User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name               String
+  slug               String   @unique
+  description        String
+  address            String
+  city               String
+  state              String   @default("")
+  pincode            String   @default("")
+  latitude           Float
+  longitude          Float
+  timezone           String   @default("Asia/Kolkata")
+  phone              String
+  email              String?
+  photos             String   @default("[]") // JSON array of URLs
+  amenities          String   @default("[]") // JSON array: parking, floodlights, washroom, equipment_rental, locker, cafe, first_aid
+  rules              String?
+  cancellationPolicy String   @default("FREE_BEFORE_4H") // FREE_BEFORE_4H | PARTIAL_BEFORE_2H | NON_REFUNDABLE
+  openingHours       String   @default("{}") // JSON map { "0": {"open":"06:00","close":"23:00"}, ... }
+  holidays           String   @default("[]") // JSON array of YYYY-MM-DD strings
+  isIndoor           Boolean  @default(false)
+  status             String   @default("PENDING") // PENDING | APPROVED | REJECTED | SUSPENDED
+  rejectionReason    String?
+  ratingAvg          Float    @default(0)
+  reviewCount        Int      @default(0)
+  gstin              String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  courts            Court[]
+  bookings          Booking[]
+  coupons           Coupon[]
+  reviews           Review[]
+  favorites         Favorite[]
+  corporateAccounts CorporateAccount[]
+  recurringBookings RecurringBooking[]
+
+  @@index([city, status])
+  @@index([status, ratingAvg])
+  @@index([ownerId])
+}
+
+model Court {
+  id              String   @id @default(cuid())
+  venueId         String
+  venue           Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  sportId         String
+  sport           Sport    @relation(fields: [sportId], references: [id])
+  name            String
+  surfaceType     String?  // AstroTurf, Wooden, Synthetic, Clay, Pool
+  slotDurationMin Int      @default(60) // 30 | 60 | 90
+  basePriceInr    Int      // Stored in INR whole rupees or paise; using INR rupees for clarity (or Float)
+  capacity        Int      @default(10)
+  isIndoor        Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  pricingRules      PricingRule[]
+  blockedSlots      BlockedSlot[]
+  slotLocks         SlotLock[]
+  bookingSlots      BookingSlot[]
+  recurringBookings RecurringBooking[]
+
+  @@index([venueId, sportId, isActive])
+}
+
+model PricingRule {
+  id           String   @id @default(cuid())
+  courtId      String
+  court        Court    @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  name         String
+  ruleType     String   // PEAK | OFF_PEAK | WEEKEND | HOLIDAY
+  daysOfWeek   String   @default("[0,1,2,3,4,5,6]") // JSON array 0=Sun..6=Sat
+  startMinute  Int      // 0..1440 in venue local time
+  endMinute    Int      // 0..1440 in venue local time
+  priceInr     Int?     // Flat override price if set
+  multiplier   Float?   // Multiplier e.g. 1.25 or 0.8 if priceInr is null
+  priority     Int      @default(10)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@index([courtId, isActive])
+}
+
+model BlockedSlot {
+  id          String   @id @default(cuid())
+  courtId     String
+  court       Court    @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  slotDate    String   // YYYY-MM-DD in venue local timezone
+  startMinute Int
+  endMinute   Int
+  reason      String   @default("Maintenance")
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([courtId, slotDate])
+}
+
+// -----------------------------------------------------------------------------
+// CONCURRENCY-SAFE SLOT LOCKING & BOOKINGS
+// -----------------------------------------------------------------------------
+
+model SlotLock {
+  id          String   @id @default(cuid())
+  courtId     String
+  court       Court    @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slotDate    String   // YYYY-MM-DD in venue local time
+  startMinute Int
+  endMinute   Int
+  lockGroupId String   // Groups multi-slot selection in one checkout session
+  priceInr    Int
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@unique([courtId, slotDate, startMinute])
+  @@index([lockGroupId])
+  @@index([expiresAt])
+}
+
+model Booking {
+  id                 String            @id @default(cuid())
+  bookingCode        String            @unique // e.g. PS-2026-84921
+  userId             String
+  user               User              @relation(fields: [userId], references: [id])
+  venueId            String
+  venue              Venue             @relation(fields: [venueId], references: [id])
+  status             String            @default("PENDING_PAYMENT") // PENDING_PAYMENT | CONFIRMED | CANCELLED | COMPLETED | NO_SHOW
+  subtotalInr        Float
+  discountInr        Float             @default(0)
+  gstInr             Float             @default(0)
+  platformFeeInr     Float             @default(0) // Platform commission calculated on booking
+  totalInr           Float
+  couponId           String?
+  coupon             Coupon?           @relation(fields: [couponId], references: [id])
+  qrToken            String            @unique
+  notes              String?
+  cancellationReason String?
+  cancelledAt        DateTime?
+  rescheduledFromId  String?
+  corporateAccountId String?
+  corporateAccount   CorporateAccount? @relation(fields: [corporateAccountId], references: [id])
+  recurringBookingId String?
+  recurringBooking   RecurringBooking? @relation(fields: [recurringBookingId], references: [id])
+  invoiceNumber      String?           @unique
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  slots          BookingSlot[]
+  payments       Payment[]
+  refunds        Refund[]
+  review         Review?
+  disputeReports DisputeReport[]
+  splitInvites   SplitInvite[]
+
+  @@index([userId, status])
+  @@index([venueId, status])
+  @@index([createdAt])
+}
+
+model BookingSlot {
+  id            String   @id @default(cuid())
+  bookingId     String
+  booking       Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  courtId       String
+  court         Court    @relation(fields: [courtId], references: [id])
+  slotDate      String   // YYYY-MM-DD in venue local timezone
+  startMinute   Int
+  endMinute     Int
+  startTimeUtc  DateTime // UTC timestamp for reminders & chronological sorting
+  endTimeUtc    DateTime
+  priceInr      Float
+  // Unique active key ("courtId:slotDate:startMinute") while active; NULL once cancelled/rescheduled
+  activeSlotKey String?  @unique
+
+  @@index([courtId, slotDate, startMinute])
+  @@index([startTimeUtc])
+}
+
+model Payment {
+  id                String   @id @default(cuid())
+  bookingId         String
+  booking           Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  provider          String   // RAZORPAY | MOCK_RAZORPAY | CORPORATE_INVOICE
+  providerOrderId   String   @unique
+  providerPaymentId String?
+  providerSignature String?
+  amountInr         Float
+  currency          String   @default("INR")
+  status            String   @default("CREATED") // CREATED | AUTHORIZED | CAPTURED | FAILED | REFUNDED
+  rawPayload        String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  refunds Refund[]
+
+  @@index([bookingId, status])
+}
+
+model Refund {
+  id               String   @id @default(cuid())
+  bookingId        String
+  booking          Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  paymentId        String
+  payment          Payment  @relation(fields: [paymentId], references: [id])
+  amountInr        Float
+  reason           String
+  providerRefundId String?
+  status           String   @default("PROCESSED") // PENDING | PROCESSED | FAILED
+  processedById    String?
+  createdAt        DateTime @default(now())
+
+  @@index([bookingId])
+}
+
+model Coupon {
+  id               String   @id @default(cuid())
+  venueId          String?  // Null = platform-wide offer
+  venue            Venue?   @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  code             String   @unique
+  title            String
+  discountType     String   // PERCENT | FLAT
+  discountValue    Float
+  minOrderInr      Float    @default(0)
+  maxDiscountInr   Float?
+  validFrom        DateTime
+  validTo          DateTime
+  usageLimit       Int      @default(100)
+  usedCount        Int      @default(0)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  bookings Booking[]
+
+  @@index([code, isActive])
+  @@index([venueId])
+}
+
+model SplitInvite {
+  id           String   @id @default(cuid())
+  bookingId    String
+  booking      Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  token        String   @unique
+  totalShares  Int
+  shareAmount  Float
+  paidShares   Int      @default(1) // Organizer's share
+  participants String   @default("[]") // JSON array of { name, email, paid, paidAt }
+  createdAt    DateTime @default(now())
+}
+
+// -----------------------------------------------------------------------------
+// REVIEWS, FAVORITES, NOTIFICATIONS, ENTERPRISE, GOVERNANCE
+// -----------------------------------------------------------------------------
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  venueId   String
+  venue     Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  bookingId String   @unique
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  rating    Int      // 1..5
+  comment   String
+  createdAt DateTime @default(now())
+
+  @@index([venueId, createdAt])
+}
+
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  venueId   String
+  venue     Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, venueId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   // BOOKING_CONFIRMED | REMINDER_1H | CANCELLATION | REFUND | APPROVAL | DISPUTE | SYSTEM
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean  @default(false)
+  meta      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead, createdAt])
+}
+
+model EmailLog {
+  id        String   @id @default(cuid())
+  toEmail   String
+  subject   String
+  htmlBody  String
+  provider  String   // RESEND | SMTP | DEV_INBOX
+  status    String   @default("SENT")
+  createdAt DateTime @default(now())
+
+  @@index([toEmail, createdAt])
+}
+
+model CorporateAccount {
+  id           String   @id @default(cuid())
+  venueId      String
+  venue        Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  companyName  String
+  gstin        String
+  contactName  String
+  contactEmail String
+  contactPhone String
+  creditLimit  Float    @default(100000)
+  discountPct  Float    @default(10)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  bookings          Booking[]
+  recurringBookings RecurringBooking[]
+
+  @@index([venueId, isActive])
+}
+
+model RecurringBooking {
+  id                 String            @id @default(cuid())
+  venueId            String
+  venue              Venue             @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  courtId            String
+  court              Court             @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  createdById        String
+  createdBy          User              @relation(fields: [createdById], references: [id])
+  corporateAccountId String?
+  corporateAccount   CorporateAccount? @relation(fields: [corporateAccountId], references: [id])
+  title              String
+  dayOfWeek          Int               // 0=Sun..6=Sat
+  startMinute        Int
+  endMinute          Int
+  startDate          String            // YYYY-MM-DD
+  endDate            String            // YYYY-MM-DD
+  status             String            @default("ACTIVE") // ACTIVE | PAUSED | CANCELLED
+  createdAt          DateTime          @default(now())
+
+  bookings Booking[]
+
+  @@index([venueId, status])
+}
+
+model DisputeReport {
+  id              String    @id @default(cuid())
+  bookingId       String
+  booking         Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  reporterId      String
+  reporter        User      @relation("DisputeReporter", fields: [reporterId], references: [id])
+  reason          String
+  description     String
+  status          String    @default("OPEN") // OPEN | IN_REVIEW | RESOLVED_REFUND | DISMISSED
+  resolutionNotes String?
+  resolvedById    String?
+  resolvedBy      User?     @relation("DisputeResolver", fields: [resolvedById], references: [id])
+  resolvedAt      DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([status, createdAt])
+}
+
+model PlatformSetting {
+  id                String   @id @default("default")
+  commissionPercent Float    @default(10)
+  gstPercent        Float    @default(18)
+  slotLockMinutes   Int      @default(8)
+  supportEmail      String   @default("support@playslot.local")
+  updatedAt         DateTime @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id])
+  actorRole  String?
+  action     String   // e.g. VENUE_APPROVED, USER_SUSPENDED, SPORT_CREATED, COMMISSION_UPDATED, BOOKING_CANCELLED
+  entityType String
+  entityId   String
+  metadata   String?  // JSON string
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([action, createdAt])
+  @@index([entityType, entityId])
+}
