@@ -29,6 +29,8 @@ export interface ComputedSlot {
   blockReason: string | null;
 }
 
+export const ATOMIC_SLOT_STEP_MIN = 30;
+
 interface PricingRuleLike {
   name: string;
   ruleType: string;
@@ -77,6 +79,29 @@ export function calculateSlotPrice(
   return { priceInr, ruleType: top.ruleType, ruleName: top.name };
 }
 
+export function calculateAtomicBlockPrice(
+  basePriceInr: number,
+  courtSlotDurationMin: number,
+  pricingRules: PricingRuleLike[],
+  slotDate: string,
+  startMinute: number,
+  timezone: string,
+  blockMinutes = ATOMIC_SLOT_STEP_MIN
+): { priceInr: number; ruleType: string; ruleName: string | null } {
+  const full = calculateSlotPrice(
+    basePriceInr,
+    pricingRules,
+    slotDate,
+    startMinute,
+    timezone
+  );
+  const ratio = blockMinutes / Math.max(30, courtSlotDurationMin);
+  return {
+    ...full,
+    priceInr: Math.max(1, Math.round(full.priceInr * ratio)),
+  };
+}
+
 export async function getCourtAvailability(params: {
   courtId: string;
   slotDate: string;
@@ -99,6 +124,9 @@ export async function getCourtAvailability(params: {
     timezone: string;
     cancellationPolicy: string;
   };
+  stepMinutes: number;
+  openMinute: number;
+  closeMinute: number;
   isHoliday: boolean;
   slots: ComputedSlot[];
 } | null> {
@@ -147,6 +175,9 @@ export async function getCourtAvailability(params: {
         timezone: tz,
         cancellationPolicy: court.venue.cancellationPolicy,
       },
+      stepMinutes: ATOMIC_SLOT_STEP_MIN,
+      openMinute: 0,
+      closeMinute: 0,
       isHoliday: true,
       slots: [],
     };
@@ -175,29 +206,30 @@ export async function getCourtAvailability(params: {
     }),
   ]);
 
-  const bookedMap = new Set(bookedSlots.map((b) => b.startMinute));
-  const lockMap = new Map(activeLocks.map((l) => [l.startMinute, l]));
-
+  const stepMin = ATOMIC_SLOT_STEP_MIN;
   const slots: ComputedSlot[] = [];
-  for (
-    let start = openMin;
-    start + court.slotDurationMin <= closeMin;
-    start += court.slotDurationMin
-  ) {
-    const end = start + court.slotDurationMin;
-    const pricing = calculateSlotPrice(
+
+  for (let start = openMin; start + stepMin <= closeMin; start += stepMin) {
+    const end = start + stepMin;
+    const pricing = calculateAtomicBlockPrice(
       court.basePriceInr,
+      court.slotDurationMin,
       court.pricingRules,
       params.slotDate,
       start,
-      tz
+      tz,
+      stepMin
     );
 
     const block = blockedSlots.find(
       (b) => start < b.endMinute && end > b.startMinute
     );
-    const lock = lockMap.get(start);
-    const isBooked = bookedMap.has(start);
+    const booked = bookedSlots.find(
+      (b) => start < b.endMinute && end > b.startMinute
+    );
+    const lock = activeLocks.find(
+      (l) => start < l.endMinute && end > l.startMinute
+    );
     const isPast =
       params.slotDate < todayLocal ||
       (params.slotDate === todayLocal && start <= minutesNow);
@@ -213,7 +245,7 @@ export async function getCourtAvailability(params: {
     } else if (block) {
       status = "BLOCKED";
       blockReason = block.reason;
-    } else if (isBooked) {
+    } else if (booked) {
       status = "BOOKED";
     } else if (lock) {
       status = "LOCKED";
@@ -257,6 +289,9 @@ export async function getCourtAvailability(params: {
       timezone: tz,
       cancellationPolicy: court.venue.cancellationPolicy,
     },
+    stepMinutes: stepMin,
+    openMinute: openMin,
+    closeMinute: closeMin,
     isHoliday,
     slots,
   };
@@ -274,7 +309,9 @@ export async function lockSlotsAtomically(params: {
   courtId: string;
   slotDate: string;
   startMinutes: number[];
+  stepMinutes?: number;
 }) {
+  const stepMin = params.stepMinutes ?? ATOMIC_SLOT_STEP_MIN;
   const uniqueStarts = Array.from(new Set(params.startMinutes)).sort((a, b) => a - b);
   if (uniqueStarts.length === 0) {
     throw new Error("Select at least one slot");
@@ -303,6 +340,17 @@ export async function lockSlotsAtomically(params: {
     throw new SlotConflictError("Venue is closed on the selected holiday");
   }
 
+  const openingHoursMap = safeJsonParse<
+    Record<string, { open: string; close: string; closed?: boolean }>
+  >(court.venue.openingHours, {});
+  const dayOfWeek = String(getDayOfWeekForDate(params.slotDate, tz));
+  const dayHours = openingHoursMap[dayOfWeek] ?? { open: "06:00", close: "23:00" };
+  if (dayHours.closed) {
+    throw new SlotConflictError("Venue is closed on this day");
+  }
+  const openMin = time24ToMinutes(dayHours.open || "06:00");
+  const closeMin = time24ToMinutes(dayHours.close || "23:00");
+
   const { localDate: todayLocal, minutesNow } = getNowInTimezone(tz);
   for (const start of uniqueStarts) {
     if (
@@ -310,6 +358,9 @@ export async function lockSlotsAtomically(params: {
       (params.slotDate === todayLocal && start <= minutesNow)
     ) {
       throw new SlotConflictError("Cannot lock slots in the past");
+    }
+    if (start < openMin || start + stepMin > closeMin) {
+      throw new SlotConflictError("Selected time extends beyond venue closing hours");
     }
   }
 
@@ -328,7 +379,7 @@ export async function lockSlotsAtomically(params: {
         },
       });
 
-      // 2. Clean user's own previous uncommitted locks on this court/date so re-selection works cleanly
+      // 2. Clean user's own previous uncommitted locks on this court/date
       await tx.slotLock.deleteMany({
         where: {
           courtId: court.id,
@@ -337,40 +388,53 @@ export async function lockSlotsAtomically(params: {
         },
       });
 
-      // 3. Verify no blocked slots or active bookings overlap
-      const blocked = await tx.blockedSlot.findMany({
-        where: { courtId: court.id, slotDate: params.slotDate },
-      });
-
-      const activeKeys = uniqueStarts.map(
-        (start) => `${court.id}:${params.slotDate}:${start}`
-      );
-      const existingBookings = await tx.bookingSlot.findMany({
-        where: { activeSlotKey: { in: activeKeys } },
-      });
-
-      if (existingBookings.length > 0) {
-        throw new SlotConflictError("One or more selected slots are already booked");
-      }
+      // 3. Verify no blocked slots, active bookings, or other active locks overlap
+      const [blocked, existingBookings, activeLocks] = await Promise.all([
+        tx.blockedSlot.findMany({
+          where: { courtId: court.id, slotDate: params.slotDate },
+        }),
+        tx.bookingSlot.findMany({
+          where: {
+            courtId: court.id,
+            slotDate: params.slotDate,
+            activeSlotKey: { not: null },
+          },
+        }),
+        tx.slotLock.findMany({
+          where: {
+            courtId: court.id,
+            slotDate: params.slotDate,
+            expiresAt: { gt: now },
+          },
+        }),
+      ]);
 
       const locks = [];
       for (const start of uniqueStarts) {
-        const end = start + court.slotDurationMin;
-        const isBlocked = blocked.some(
-          (b) => start < b.endMinute && end > b.startMinute
-        );
-        if (isBlocked) {
+        const end = start + stepMin;
+
+        if (existingBookings.some((b) => start < b.endMinute && end > b.startMinute)) {
+          throw new SlotConflictError("One or more selected time slots are already booked");
+        }
+        if (activeLocks.some((l) => start < l.endMinute && end > l.startMinute)) {
+          throw new SlotConflictError(
+            "Slot was just locked by another player. Please pick another time."
+          );
+        }
+        if (blocked.some((b) => start < b.endMinute && end > b.startMinute)) {
           throw new SlotConflictError(
             `Slot at ${minutesToTime12(start)} is blocked for maintenance`
           );
         }
 
-        const pricing = calculateSlotPrice(
+        const pricing = calculateAtomicBlockPrice(
           court.basePriceInr,
+          court.slotDurationMin,
           court.pricingRules,
           params.slotDate,
           start,
-          tz
+          tz,
+          stepMin
         );
 
         // Unique constraint @@unique([courtId, slotDate, startMinute]) prevents parallel lock race!

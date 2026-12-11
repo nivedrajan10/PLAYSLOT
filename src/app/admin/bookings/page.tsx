@@ -7,7 +7,12 @@ import { ADMIN_NAV } from "@/components/layout/portal-nav";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { formatInr, minutesToTime12 } from "@/lib/utils";
+import {
+  formatDurationLabel,
+  formatInr,
+  minutesToTime12,
+  summarizeSlotRanges,
+} from "@/lib/utils";
 
 interface BookingRow {
   id: string;
@@ -93,13 +98,16 @@ export default function AdminBookingsPage() {
                   Player: {b.user.name} ({b.user.email}) &bull; Total: {formatInr(b.totalInr)}
                 </p>
                 <div className="flex flex-wrap gap-1.5 pt-1">
-                  {b.slots.map((s) => (
+                  {summarizeSlotRanges(
+                    b.slots.map((s) => ({ ...s, priceInr: b.totalInr }))
+                  ).map((g, idx) => (
                     <span
-                      key={s.id}
+                      key={idx}
                       className="rounded-md bg-secondary px-2 py-0.5 text-xs font-medium"
                     >
-                      {s.court.sport.emoji} {s.court.name} &bull; {s.slotDate}{" "}
-                      {minutesToTime12(s.startMinute)}–{minutesToTime12(s.endMinute)}
+                      {b.slots[0]?.court.sport.emoji} {b.slots[0]?.court.name} &bull; {g.slotDate}{" "}
+                      {minutesToTime12(g.startMinute)}–{minutesToTime12(g.endMinute)} (
+                      {formatDurationLabel(g.durationMin)})
                     </span>
                   ))}
                 </div>

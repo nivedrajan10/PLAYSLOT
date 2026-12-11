@@ -52,6 +52,43 @@ export function time24ToMinutes(hhmm: string): number {
   return h * 60 + m;
 }
 
+export function formatDurationLabel(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (m === 0) return h === 1 ? "1 hr" : `${h} hrs`;
+  return `${h}h ${m}m`;
+}
+
+export function summarizeSlotRanges<
+  T extends { slotDate: string; startMinute: number; endMinute: number; priceInr: number }
+>(slots: T[]): { slotDate: string; startMinute: number; endMinute: number; durationMin: number; priceInr: number }[] {
+  if (slots.length === 0) return [];
+  const sorted = [...slots].sort((a, b) =>
+    a.slotDate !== b.slotDate
+      ? a.slotDate.localeCompare(b.slotDate)
+      : a.startMinute - b.startMinute
+  );
+  const groups: { slotDate: string; startMinute: number; endMinute: number; durationMin: number; priceInr: number }[] = [];
+  for (const s of sorted) {
+    const last = groups[groups.length - 1];
+    if (last && last.slotDate === s.slotDate && last.endMinute === s.startMinute) {
+      last.endMinute = s.endMinute;
+      last.durationMin = last.endMinute - last.startMinute;
+      last.priceInr += s.priceInr;
+    } else {
+      groups.push({
+        slotDate: s.slotDate,
+        startMinute: s.startMinute,
+        endMinute: s.endMinute,
+        durationMin: s.endMinute - s.startMinute,
+        priceInr: s.priceInr,
+      });
+    }
+  }
+  return groups;
+}
+
 export function haversineKm(
   lat1: number,
   lon1: number,

@@ -9,7 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input, Textarea } from "@/components/ui/input";
-import { formatInr, minutesToTime12 } from "@/lib/utils";
+import {
+  formatDurationLabel,
+  formatInr,
+  minutesToTime12,
+  summarizeSlotRanges,
+} from "@/lib/utils";
 
 interface BookingItem {
   id: string;
@@ -225,13 +230,19 @@ export default function MyBookingsPage() {
                       {b.venue.city} &bull; Total Paid: {formatInr(b.totalInr)}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
-                      {b.slots.map((s) => (
+                      {summarizeSlotRanges(
+                        b.slots.map((s) => ({
+                          ...s,
+                          priceInr: b.totalInr,
+                        }))
+                      ).map((g, idx) => (
                         <span
-                          key={s.id}
+                          key={idx}
                           className="rounded-lg bg-secondary px-2.5 py-1 text-xs font-medium"
                         >
-                          {s.court.sport.emoji} {s.court.name} &bull; {s.slotDate}{" "}
-                          {minutesToTime12(s.startMinute)}–{minutesToTime12(s.endMinute)}
+                          {b.slots[0]?.court.sport.emoji} {b.slots[0]?.court.name} &bull;{" "}
+                          {g.slotDate} {minutesToTime12(g.startMinute)}–
+                          {minutesToTime12(g.endMinute)} ({formatDurationLabel(g.durationMin)})
                         </span>
                       ))}
                     </div>

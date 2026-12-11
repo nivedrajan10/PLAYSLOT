@@ -10,7 +10,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { formatInr, minutesToTime12 } from "@/lib/utils";
+import {
+  formatDurationLabel,
+  formatInr,
+  minutesToTime12,
+  summarizeSlotRanges,
+} from "@/lib/utils";
 
 interface LockPayload {
   lockGroupId: string;
@@ -295,16 +300,16 @@ export default function CheckoutBookPage({
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="space-y-2">
-                    {data.locks.map((l) => (
+                    {summarizeSlotRanges(data.locks).map((g, idx) => (
                       <div
-                        key={l.id}
-                        className="flex justify-between rounded-xl border border-border px-3 py-2 text-sm"
+                        key={idx}
+                        className="flex justify-between rounded-xl border border-border px-3 py-2.5 text-sm"
                       >
                         <span>
-                          {l.slotDate} &bull; {minutesToTime12(l.startMinute)} –{" "}
-                          {minutesToTime12(l.endMinute)}
+                          {g.slotDate} &bull; {minutesToTime12(g.startMinute)} –{" "}
+                          {minutesToTime12(g.endMinute)} ({formatDurationLabel(g.durationMin)})
                         </span>
-                        <span className="font-semibold">{formatInr(l.priceInr)}</span>
+                        <span className="font-semibold">{formatInr(g.priceInr)}</span>
                       </div>
                     ))}
                   </div>

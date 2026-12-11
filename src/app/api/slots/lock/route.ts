@@ -9,7 +9,7 @@ import { lockSlotsAtomically, SlotConflictError } from "@/lib/slots/engine";
 const lockSchema = z.object({
   courtId: z.string().min(1),
   slotDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  startMinutes: z.array(z.number().int().min(0).max(1410)).min(1).max(6),
+  startMinutes: z.array(z.number().int().min(0).max(1410)).min(1).max(12),
 });
 
 export async function GET(request: Request) {

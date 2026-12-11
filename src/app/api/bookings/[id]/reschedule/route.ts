@@ -56,11 +56,17 @@ export async function POST(
 
   try {
     await prisma.$transaction(async (tx) => {
-      const existing = await tx.bookingSlot.findUnique({
-        where: { activeSlotKey: newKey },
+      const existing = await tx.bookingSlot.findFirst({
+        where: {
+          courtId: court.id,
+          slotDate: parsed.data.slotDate,
+          activeSlotKey: { not: null },
+          startMinute: { lt: endMinute },
+          endMinute: { gt: parsed.data.startMinute },
+        },
       });
       if (existing) {
-        throw new Error("Selected reschedule slot is already booked");
+        throw new Error("Selected reschedule slot overlaps an existing booking");
       }
 
       const blocked = await tx.blockedSlot.findFirst({
