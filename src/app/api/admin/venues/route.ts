@@ -6,6 +6,14 @@ import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { writeAuditLog } from "@/lib/audit";
 import { slugify } from "@/lib/utils";
 
+const initialCourtSchema = z.object({
+  sportId: z.string().min(1),
+  name: z.string().min(2).max(100),
+  slotDurationMin: z.coerce.number().int().refine((n) => [30, 60, 90].includes(n)),
+  basePriceInr: z.coerce.number().int().min(50).max(50000),
+  capacity: z.coerce.number().int().min(1).max(100).default(10),
+});
+
 const venueSchema = z.object({
   name: z.string().min(3).max(120),
   description: z.string().min(10).max(1000),
@@ -23,21 +31,26 @@ const venueSchema = z.object({
   cancellationPolicy: z
     .enum(["FREE_BEFORE_4H", "PARTIAL_BEFORE_2H", "NON_REFUNDABLE"])
     .default("FREE_BEFORE_4H"),
+  openTime: z.string().regex(/^\d{2}:\d{2}$/).default("06:00"),
+  closeTime: z.string().regex(/^\d{2}:\d{2}$/).default("23:00"),
   openingHours: z.record(z.any()).optional(),
   holidays: z.array(z.string()).default([]),
   isIndoor: z.boolean().default(false),
   gstin: z.string().max(20).optional(),
+  initialCourt: initialCourtSchema.optional(),
 });
 
-const DEFAULT_HOURS = {
-  "0": { open: "06:00", close: "23:00" },
-  "1": { open: "06:00", close: "23:00" },
-  "2": { open: "06:00", close: "23:00" },
-  "3": { open: "06:00", close: "23:00" },
-  "4": { open: "06:00", close: "23:00" },
-  "5": { open: "06:00", close: "23:00" },
-  "6": { open: "06:00", close: "23:00" },
-};
+function buildOpeningHours(open: string, close: string) {
+  return {
+    "0": { open, close },
+    "1": { open, close },
+    "2": { open, close },
+    "3": { open, close },
+    "4": { open, close },
+    "5": { open, close },
+    "6": { open, close },
+  };
+}
 
 export async function GET() {
   const { user, error } = await requireRole(["VENUE_ADMIN"]);
@@ -82,7 +95,7 @@ export async function POST(request: Request) {
       slug,
       description: d.description,
       address: d.address,
-      city: d.city,
+      city: d.city.trim(),
       state: d.state,
       pincode: d.pincode,
       latitude: d.latitude,
@@ -93,29 +106,34 @@ export async function POST(request: Request) {
       amenities: JSON.stringify(d.amenities),
       rules: d.rules ?? null,
       cancellationPolicy: d.cancellationPolicy,
-      openingHours: JSON.stringify(d.openingHours ?? DEFAULT_HOURS),
+      openingHours: JSON.stringify(
+        d.openingHours ?? buildOpeningHours(d.openTime, d.closeTime)
+      ),
       holidays: JSON.stringify(d.holidays),
       isIndoor: d.isIndoor,
       gstin: d.gstin ?? null,
-      status: "PENDING",
+      // Sole Admin creates live centers immediately
+      status: "APPROVED",
+      ...(d.initialCourt
+        ? {
+            courts: {
+              create: {
+                sportId: d.initialCourt.sportId,
+                name: d.initialCourt.name,
+                slotDurationMin: d.initialCourt.slotDurationMin,
+                basePriceInr: d.initialCourt.basePriceInr,
+                capacity: d.initialCourt.capacity,
+                isIndoor: d.isIndoor,
+                isActive: true,
+              },
+            },
+          }
+        : {}),
+    },
+    include: {
+      courts: { include: { sport: true } },
     },
   });
-
-  const superAdmins = await prisma.user.findMany({
-    where: { roleName: "SUPER_ADMIN", status: "ACTIVE" },
-    select: { id: true },
-  });
-  if (superAdmins.length > 0) {
-    await prisma.notification.createMany({
-      data: superAdmins.map((sa) => ({
-        userId: sa.id,
-        type: "APPROVAL",
-        title: "New Venue Submission",
-        message: `${venue.name} (${venue.city}) submitted for approval.`,
-        link: "/super-admin/approvals",
-      })),
-    });
-  }
 
   await writeAuditLog({
     actorId: user.id,
@@ -123,7 +141,7 @@ export async function POST(request: Request) {
     action: "VENUE_CREATED",
     entityType: "Venue",
     entityId: venue.id,
-    metadata: { name: venue.name, city: venue.city },
+    metadata: { name: venue.name, city: venue.city, status: venue.status },
   });
 
   return NextResponse.json({ venue }, { status: 201 });
@@ -164,7 +182,7 @@ export async function PATCH(request: Request) {
       ...(d.name !== undefined ? { name: d.name } : {}),
       ...(d.description !== undefined ? { description: d.description } : {}),
       ...(d.address !== undefined ? { address: d.address } : {}),
-      ...(d.city !== undefined ? { city: d.city } : {}),
+      ...(d.city !== undefined ? { city: d.city.trim() } : {}),
       ...(d.latitude !== undefined ? { latitude: d.latitude } : {}),
       ...(d.longitude !== undefined ? { longitude: d.longitude } : {}),
       ...(d.phone !== undefined ? { phone: d.phone } : {}),
@@ -184,4 +202,38 @@ export async function PATCH(request: Request) {
   });
 
   return NextResponse.json({ venue });
+}
+
+export async function DELETE(request: Request) {
+  const csrfError = verifyCsrfOrigin(request);
+  if (csrfError) return csrfError;
+
+  const { user, error } = await requireRole(["VENUE_ADMIN"]);
+  if (error) return error;
+
+  const url = new URL(request.url);
+  const id = url.searchParams.get("id") ?? "";
+  if (!id) {
+    return NextResponse.json({ error: "Venue id required" }, { status: 400 });
+  }
+
+  const existing = await prisma.venue.findFirst({
+    where: { id, ownerId: user.id },
+  });
+  if (!existing) {
+    return NextResponse.json({ error: "Venue not found" }, { status: 404 });
+  }
+
+  await prisma.venue.delete({ where: { id } });
+
+  await writeAuditLog({
+    actorId: user.id,
+    actorRole: user.role,
+    action: "VENUE_DELETED",
+    entityType: "Venue",
+    entityId: id,
+    metadata: { name: existing.name },
+  });
+
+  return NextResponse.json({ deleted: true });
 }

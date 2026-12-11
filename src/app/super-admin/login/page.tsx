@@ -93,24 +93,6 @@ export default function SuperAdminLoginPage() {
             </Button>
           </form>
 
-          <div className="rounded-xl bg-muted/60 p-3 text-xs space-y-1.5">
-            <p className="font-semibold">Demo Super Admin:</p>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">superadmin@playslot.in / SuperAdmin@123</span>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  setEmail("superadmin@playslot.in");
-                  setPassword("SuperAdmin@123");
-                }}
-              >
-                Fill
-              </Button>
-            </div>
-          </div>
-
           <p className="text-center text-xs text-muted-foreground pt-1">
             <Link href="/" className="hover:text-foreground">
               Return to PlaySlot Home

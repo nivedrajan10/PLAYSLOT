@@ -5,14 +5,14 @@ import { PublicShell } from "@/components/layout/public-shell";
 import { VenueCard, type VenueCardData } from "@/components/home/venue-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ArrowRight, MapPin, Search, ShieldCheck, Sparkles, Timer, TicketPercent } from "lucide-react";
+import { ArrowRight, MapPin, Search, ShieldCheck, Sparkles, Timer } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const user = await getSessionUser();
 
-  const [sports, venuesRaw, activeCoupons, unreadCount, favoriteRows] = await Promise.all([
+  const [sports, venuesRaw, unreadCount, favoriteRows] = await Promise.all([
     prisma.sport.findMany({
       where: { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -25,13 +25,8 @@ export default async function HomePage() {
           include: { sport: true },
         },
       },
-      orderBy: [{ ratingAvg: "desc" }, { reviewCount: "desc" }],
+      orderBy: [{ ratingAvg: "desc" }, { createdAt: "desc" }],
       take: 12,
-    }),
-    prisma.coupon.findMany({
-      where: { isActive: true, validTo: { gt: new Date() } },
-      take: 3,
-      orderBy: { createdAt: "desc" },
     }),
     user
       ? prisma.notification.count({ where: { userId: user.id, isRead: false } })
@@ -74,9 +69,7 @@ export default async function HomePage() {
     };
   });
 
-  const userCity = user?.city || "Bengaluru";
-  const nearbyVenues = venueCards.filter((v) => v.city === userCity).slice(0, 3);
-  const topRatedVenues = venueCards.slice(0, 6);
+  const todayIso = new Date().toISOString().slice(0, 10);
 
   return (
     <PublicShell user={user} unreadNotifications={unreadCount}>
@@ -91,35 +84,42 @@ export default async function HomePage() {
               Find Your Turf. <span className="text-primary">Lock Your Slot.</span> Play Today.
             </h1>
             <p className="text-sm sm:text-base text-muted-foreground max-w-2xl">
-              Discover FIFA-grade football turfs, BWF badminton arenas, box cricket nets, and heated swimming pools across Bengaluru, Mumbai, and Delhi NCR.
+              Search sports centers by place, check real-time slot availability by date and time, and reserve your court in seconds.
             </p>
 
-            {/* Quick Search Bar */}
+            {/* Quick Search by Place, Date & Time */}
             <form
               action="/explore"
-              className="flex flex-col sm:flex-row gap-2.5 rounded-2xl border border-border bg-card p-2 shadow-lg max-w-2xl"
+              className="flex flex-col sm:flex-row gap-2.5 rounded-2xl border border-border bg-card p-2 shadow-lg max-w-3xl"
             >
               <div className="flex flex-1 items-center gap-2 px-3">
-                <Search className="h-4 w-4 text-muted-foreground shrink-0" />
+                <MapPin className="h-4 w-4 text-primary shrink-0" />
                 <input
                   name="q"
-                  placeholder="Search venue, turf, or locality..."
+                  placeholder="Search by place, city, area, or center..."
                   className="w-full bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground"
                 />
               </div>
+              <input
+                type="date"
+                name="date"
+                defaultValue={todayIso}
+                aria-label="Date"
+                className="rounded-xl border border-border bg-background px-3 py-2 text-sm font-medium"
+              />
               <select
-                name="city"
+                name="time"
                 defaultValue=""
-                aria-label="City"
+                aria-label="Preferred time"
                 className="rounded-xl border border-border bg-background px-3 py-2 text-sm font-medium"
               >
-                <option value="">All Cities</option>
-                <option value="Bengaluru">Bengaluru</option>
-                <option value="Mumbai">Mumbai</option>
-                <option value="Delhi NCR">Delhi NCR</option>
+                <option value="">Any Time</option>
+                <option value="morning">Morning (6AM–12PM)</option>
+                <option value="afternoon">Afternoon (12PM–5PM)</option>
+                <option value="evening">Evening (5PM–11PM)</option>
               </select>
               <Button type="submit" size="lg" className="rounded-xl">
-                Find Slots
+                <Search className="h-4 w-4" /> Check Slots
               </Button>
             </form>
 
@@ -140,7 +140,7 @@ export default async function HomePage() {
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-display text-xl font-bold">Browse by Sport</h2>
           <Link href="/explore" className="text-xs font-semibold text-primary hover:underline flex items-center gap-1">
-            View all venues <ArrowRight className="h-3.5 w-3.5" />
+            Search all centers <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
         <div className="flex gap-2.5 overflow-x-auto pb-2 no-scrollbar">
@@ -157,66 +157,35 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Offers Strip */}
-      {activeCoupons.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 sm:px-6 pt-8">
-          <div className="grid gap-3 sm:grid-cols-3">
-            {activeCoupons.map((c) => (
-              <div
-                key={c.id}
-                className="flex items-center justify-between rounded-2xl border border-primary/30 bg-primary/10 px-4 py-3"
-              >
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
-                    <TicketPercent className="h-4 w-4" /> CODE: {c.code}
-                  </div>
-                  <p className="text-xs font-medium text-foreground">{c.title}</p>
-                </div>
-                <Button asChild size="sm" variant="outline">
-                  <Link href="/explore">Apply</Link>
-                </Button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Nearby Venues */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 pt-10">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <MapPin className="h-5 w-5 text-primary" />
-            <h2 className="font-display text-xl font-bold">
-              Near You in {userCity}
-            </h2>
-          </div>
-          <Link
-            href={`/explore?city=${encodeURIComponent(userCity)}`}
-            className="text-xs font-semibold text-primary hover:underline"
-          >
-            See all in {userCity}
-          </Link>
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {nearbyVenues.map((v) => (
-            <VenueCard key={v.id} venue={v} canFavorite={user?.role === "USER"} />
-          ))}
-        </div>
-      </section>
-
-      {/* Top Rated & Popular */}
+      {/* Sports Centers */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 pt-10 pb-8">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="font-display text-xl font-bold">Popular &amp; Top Rated Venues</h2>
+          <h2 className="font-display text-xl font-bold">Available Sports Centers</h2>
           <Link href="/explore" className="text-xs font-semibold text-primary hover:underline">
-            Explore all 10+ arenas
+            Filter by place &amp; time
           </Link>
         </div>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {topRatedVenues.map((v) => (
-            <VenueCard key={v.id} venue={v} canFavorite={user?.role === "USER"} />
-          ))}
-        </div>
+
+        {venueCards.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border bg-card/50 p-10 text-center space-y-3">
+            <MapPin className="h-10 w-10 text-primary mx-auto" />
+            <h3 className="font-display text-lg font-bold">No sports centers listed yet</h3>
+            <p className="text-sm text-muted-foreground max-w-md mx-auto">
+              Sports centers added by the Admin appear here automatically for players to search by place and book slots.
+            </p>
+            <div className="flex justify-center gap-2 pt-1">
+              <Button asChild variant="outline" size="sm">
+                <Link href="/admin/login">Admin Sign In to Add Centers</Link>
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {venueCards.map((v) => (
+              <VenueCard key={v.id} venue={v} canFavorite={user?.role === "USER"} />
+            ))}
+          </div>
+        )}
       </section>
     </PublicShell>
   );

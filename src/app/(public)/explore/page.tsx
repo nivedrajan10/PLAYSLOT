@@ -2,13 +2,13 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { List, LocateFixed, Map as MapIcon, Search, SlidersHorizontal } from "lucide-react";
+import { List, LocateFixed, Map as MapIcon, MapPin, Search, SlidersHorizontal } from "lucide-react";
 import { PublicShell, type ShellUser } from "@/components/layout/public-shell";
 import { VenueCard, type VenueCardData } from "@/components/home/venue-card";
 import { LeafletMap } from "@/components/map/leaflet-map";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/badge";
+import { Badge, Skeleton } from "@/components/ui/badge";
 import { toast } from "sonner";
 
 const AMENITY_FILTERS = [
@@ -30,22 +30,25 @@ interface SportOption {
 interface VenueSearchResult extends VenueCardData {
   latitude: number;
   longitude: number;
+  availableSlotsCount?: number;
 }
 
 function ExploreContent() {
   const sp = useSearchParams();
   const [user, setUser] = useState<ShellUser | null>(null);
   const [sports, setSports] = useState<SportOption[]>([]);
+  const [availableCities, setAvailableCities] = useState<string[]>([]);
   const [venues, setVenues] = useState<VenueSearchResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
 
-  const [q, setQ] = useState(sp.get("q") ?? "");
+  const [q, setQ] = useState(sp.get("q") ?? sp.get("place") ?? "");
   const [city, setCity] = useState(sp.get("city") ?? "");
   const [sport, setSport] = useState(sp.get("sport") ?? "");
+  const [date, setDate] = useState(sp.get("date") ?? "");
+  const [time, setTime] = useState(sp.get("time") ?? "");
   const [indoor, setIndoor] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
-  const [minRating, setMinRating] = useState("");
   const [amenities, setAmenities] = useState<string[]>([]);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
 
@@ -64,9 +67,10 @@ function ExploreContent() {
     if (q) params.set("q", q);
     if (city) params.set("city", city);
     if (sport) params.set("sport", sport);
+    if (date) params.set("date", date);
+    if (time) params.set("time", time);
     if (indoor) params.set("indoor", indoor);
     if (maxPrice) params.set("maxPrice", maxPrice);
-    if (minRating) params.set("minRating", minRating);
     if (amenities.length > 0) params.set("amenities", amenities.join(","));
     if (coords) {
       params.set("lat", String(coords.lat));
@@ -78,6 +82,7 @@ function ExploreContent() {
     if (res.ok) {
       const data = await res.json();
       setVenues(data.venues ?? []);
+      setAvailableCities(data.availableCities ?? []);
     }
     setLoading(false);
   }
@@ -85,7 +90,7 @@ function ExploreContent() {
   useEffect(() => {
     runSearch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [city, sport, indoor, maxPrice, minRating, amenities, coords]);
+  }, [city, sport, date, time, indoor, maxPrice, amenities, coords]);
 
   function useNearMe() {
     if (!navigator.geolocation) {
@@ -99,9 +104,7 @@ function ExploreContent() {
         toast.success("Sorted by distance from your location");
       },
       () => {
-        // Fallback Bengaluru center if permission declined in browser
-        setCoords({ lat: 12.9716, lng: 77.5946 });
-        toast.info("Using Bengaluru center coordinates for demo proximity");
+        toast.error("Location permission denied");
       }
     );
   }
@@ -117,10 +120,10 @@ function ExploreContent() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold">
-              Explore Sports Venues
+              Search Sports Centers &amp; Availability
             </h1>
             <p className="text-xs sm:text-sm text-muted-foreground">
-              Filter by sport, locality, price, rating, and amenities.
+              Search by place, filter by sport, and check open slots for your preferred date and time.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -160,27 +163,12 @@ function ExploreContent() {
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && runSearch()}
-                  placeholder="Venue name or area..."
+                  placeholder="Search place, city, area, or center..."
                   className="pl-9"
                 />
               </div>
-              <Button type="button" onClick={runSearch}>Go</Button>
+              <Button type="button" onClick={runSearch}>Search</Button>
             </div>
-
-            <select
-              value={city}
-              onChange={(e) => {
-                setCoords(null);
-                setCity(e.target.value);
-              }}
-              aria-label="Filter by city"
-              className="h-10 rounded-lg border border-input bg-background px-3 text-sm"
-            >
-              <option value="">All Cities</option>
-              <option value="Bengaluru">Bengaluru</option>
-              <option value="Mumbai">Mumbai</option>
-              <option value="Delhi NCR">Delhi NCR</option>
-            </select>
 
             <select
               value={sport}
@@ -196,15 +184,27 @@ function ExploreContent() {
               ))}
             </select>
 
+            <Input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              aria-label="Check availability date"
+            />
+
             <select
-              value={indoor}
-              onChange={(e) => setIndoor(e.target.value)}
-              aria-label="Indoor or outdoor"
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              aria-label="Preferred time"
               className="h-10 rounded-lg border border-input bg-background px-3 text-sm"
             >
-              <option value="">Indoor &amp; Outdoor</option>
-              <option value="true">Indoor Only</option>
-              <option value="false">Outdoor Only</option>
+              <option value="">Any Time</option>
+              <option value="morning">Morning (6AM–12PM)</option>
+              <option value="afternoon">Afternoon (12PM–5PM)</option>
+              <option value="evening">Evening (5PM–11PM)</option>
+              <option value="07:00">07:00 AM</option>
+              <option value="18:00">06:00 PM</option>
+              <option value="19:00">07:00 PM</option>
+              <option value="20:00">08:00 PM</option>
             </select>
 
             <select
@@ -219,6 +219,41 @@ function ExploreContent() {
               <option value="2200">Under ₹2,200</option>
             </select>
           </div>
+
+          {/* Dynamic Places Chips from DB */}
+          {availableCities.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground mr-1">
+                <MapPin className="h-3.5 w-3.5 text-primary" /> Places:
+              </span>
+              <button
+                type="button"
+                onClick={() => setCity("")}
+                className={`rounded-full border px-3 py-1 text-xs font-medium ${
+                  city === "" ? "border-primary bg-primary/15 text-primary" : "border-border text-muted-foreground"
+                }`}
+              >
+                All Places
+              </button>
+              {availableCities.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => {
+                    setCoords(null);
+                    setCity(city === c ? "" : c);
+                  }}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium ${
+                    city === c
+                      ? "border-primary bg-primary/15 text-primary"
+                      : "border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -249,14 +284,14 @@ function ExploreContent() {
             </div>
 
             <select
-              value={minRating}
-              onChange={(e) => setMinRating(e.target.value)}
-              aria-label="Minimum rating"
+              value={indoor}
+              onChange={(e) => setIndoor(e.target.value)}
+              aria-label="Indoor or outdoor"
               className="h-8 rounded-lg border border-input bg-background px-2 text-xs"
             >
-              <option value="">Any Rating</option>
-              <option value="4">4.0+ ★</option>
-              <option value="4.5">4.5+ ★</option>
+              <option value="">Indoor &amp; Outdoor</option>
+              <option value="true">Indoor Only</option>
+              <option value="false">Outdoor Only</option>
             </select>
           </div>
         </div>
@@ -264,15 +299,17 @@ function ExploreContent() {
         {/* Results */}
         {loading ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
+            {[1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-72 w-full" />
             ))}
           </div>
         ) : venues.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border p-12 text-center space-y-3">
-            <p className="font-display text-lg font-bold">No venues match those filters</p>
+            <p className="font-display text-lg font-bold">
+              No matching sports centers found
+            </p>
             <p className="text-sm text-muted-foreground">
-              Try clearing some amenity or price filters to view more venues.
+              No sports centers matched your place/time filters yet. Try clearing filters or ask the Admin to add a center in this area.
             </p>
             <Button
               variant="outline"
@@ -280,9 +317,10 @@ function ExploreContent() {
                 setQ("");
                 setCity("");
                 setSport("");
+                setDate("");
+                setTime("");
                 setIndoor("");
                 setMaxPrice("");
-                setMinRating("");
                 setAmenities([]);
                 setCoords(null);
               }}
@@ -308,7 +346,16 @@ function ExploreContent() {
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {venues.map((v) => (
-              <VenueCard key={v.id} venue={v} canFavorite={user?.role === "USER"} />
+              <div key={v.id} className="space-y-1.5">
+                <VenueCard venue={v} canFavorite={user?.role === "USER"} />
+                {typeof v.availableSlotsCount === "number" && (
+                  <div className="px-1">
+                    <Badge variant="default" className="text-[11px]">
+                      {v.availableSlotsCount} open slot(s) on {date || "today"}
+                    </Badge>
+                  </div>
+                )}
+              </div>
             ))}
           </div>
         )}

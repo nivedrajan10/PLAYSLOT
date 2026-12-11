@@ -258,25 +258,6 @@ function PlayerLoginForm() {
             Continue with Google
           </Button>
 
-          <div className="rounded-xl bg-muted/60 p-3 text-xs space-y-1.5">
-            <p className="font-semibold text-foreground">Demo Player Account:</p>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">arjun@playslot.in / Player@123</span>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  setTab("email");
-                  setEmail("arjun@playslot.in");
-                  setPassword("Player@123");
-                }}
-              >
-                Fill
-              </Button>
-            </div>
-          </div>
-
           <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
             <span>
               New player?{" "}
@@ -285,7 +266,7 @@ function PlayerLoginForm() {
               </Link>
             </span>
             <Link href="/admin/login" className="inline-flex items-center gap-1 hover:text-foreground">
-              <ShieldCheck className="h-3.5 w-3.5" /> Venue Login
+              <ShieldCheck className="h-3.5 w-3.5" /> Admin Login
             </Link>
           </div>
         </CardContent>

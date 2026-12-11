@@ -16,7 +16,7 @@ export const signupSchema = z.object({
     .or(z.literal("")),
   city: z.string().max(60).optional(),
   password: z.string().min(8, "Password must be at least 8 characters"),
-  portal: z.enum(["USER", "VENUE_ADMIN"]),
+  portal: z.enum(["USER"]).default("USER"),
 });
 
 export const otpRequestSchema = z.object({

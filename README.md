@@ -62,19 +62,17 @@ Open `http://localhost:3000`.
 
 ---
 
-## Demo Credentials (All 3 Portals)
+## Admin & Platform Credentials
 
-| Role | Login Portal URL | Email | Password |
+Admin registration is disabled in the UI/API so only the authorized administrator can sign in and publish sports centers. Credentials are configured in `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD`) and seeded by `npm run db:seed`:
+
+| Role | Login Portal URL | Default Email | Default Password |
 |---|---|---|---|
-| **Super Admin** | `/super-admin/login` | `superadmin@playslot.in` | `SuperAdmin@123` |
-| **Venue Admin 1** | `/admin/login` | `admin1@playslot.in` | `VenueAdmin@123` |
-| **Venue Admin 2** | `/admin/login` | `admin2@playslot.in` | `VenueAdmin@123` |
-| **Pending Venue Admin** | `/admin/login` (blocked until approved) | `pending.admin@playslot.in` | `VenueAdmin@123` |
-| **Player 1** | `/login` | `arjun@playslot.in` | `Player@123` |
-| **Player 2** | `/login` | `priya@playslot.in` | `Player@123` |
+| **Admin (Sports Centers)** | `/admin/login` | `admin@playslot.in` | `Admin@PlaySlot2026` |
+| **Super Admin (Platform)** | `/super-admin/login` | `superadmin@playslot.in` | `SuperAdmin@2026` |
+| **Player** | `/login` / `/signup` | Self-register at `/signup` or Phone OTP | — |
 
-- **Promo Codes:** `PLAY20` (20% off up to ₹300, global), `APEX150` (Flat ₹150 off at Apex Turf Indiranagar).
-- **Phone OTP:** Enter any phone (e.g. `+919811111101`) on `/login` -> `Phone OTP` tab; in dev mode the 6-digit OTP is displayed via toast.
+The database starts with **0 pre-uploaded sports centers** and **8 supported sports**; centers added by the Admin are published immediately for players to search by place, check availability by date/time, and book slots.
 
 ---
 

@@ -42,7 +42,6 @@ describe("Pricing & Timezone Engine", () => {
   });
 
   it("applies off-peak discount on weekday afternoon", () => {
-    // 2026-12-15 is Tuesday (2)
     const res = calculateSlotPrice(1000, rules, "2026-12-15", 13 * 60, "Asia/Kolkata");
     expect(res.priceInr).toBe(800);
     expect(res.ruleType).toBe("OFF_PEAK");
@@ -50,7 +49,6 @@ describe("Pricing & Timezone Engine", () => {
 
   it("converts Asia/Kolkata local slot to exact UTC timestamp", () => {
     const utc = localSlotToUtc("2026-12-15", 18 * 60, "Asia/Kolkata");
-    // 18:00 IST == 12:30 UTC
     expect(utc.toISOString()).toBe("2026-12-15T12:30:00.000Z");
     expect(getDayOfWeekForDate("2026-12-15", "Asia/Kolkata")).toBe(2);
   });
@@ -60,8 +58,8 @@ describe("JWT & RBAC Token Integrity", () => {
   it("signs and verifies role-scoped session JWT", async () => {
     const token = await signSessionToken({
       sub: "user-123",
-      email: "arjun@playslot.in",
-      name: "Arjun",
+      email: "player@playslot.in",
+      name: "Player",
       role: "USER",
       status: "ACTIVE",
     });
@@ -73,34 +71,93 @@ describe("JWT & RBAC Token Integrity", () => {
 
 describe("Concurrency-Safe Double-Booking Prevention", () => {
   let courtId = "";
+  let venueId = "";
   let user1Id = "";
   let user2Id = "";
   const testDate = "2027-06-15";
   const testMinute = 10 * 60;
 
   beforeAll(async () => {
-    const court = await prisma.court.findFirst({
-      where: { isActive: true, venue: { status: "APPROVED" } },
+    const userRole = await prisma.role.upsert({
+      where: { name: "USER" },
+      update: {},
+      create: { name: "USER", description: "Player" },
     });
-    const users = await prisma.user.findMany({
-      where: { roleName: "USER", status: "ACTIVE" },
-      take: 2,
+    const admin = await prisma.user.findFirst({
+      where: { roleName: "VENUE_ADMIN", status: "ACTIVE" },
     });
-    if (!court || users.length < 2) {
-      throw new Error("Seed data missing for concurrency test");
+    const sport = await prisma.sport.findFirst({ where: { isActive: true } });
+    if (!admin || !sport) {
+      throw new Error("Admin or Sport seed missing");
     }
-    courtId = court.id;
-    user1Id = users[0].id;
-    user2Id = users[1].id;
 
-    // Ensure clean slate for testDate
-    await prisma.slotLock.deleteMany({ where: { courtId, slotDate: testDate } });
-    await prisma.bookingSlot.deleteMany({ where: { courtId, slotDate: testDate } });
+    const u1 = await prisma.user.create({
+      data: {
+        name: "Test Player 1",
+        email: `test_u1_${Date.now()}@playslot.local`,
+        roleId: userRole.id,
+        roleName: "USER",
+        status: "ACTIVE",
+      },
+    });
+    const u2 = await prisma.user.create({
+      data: {
+        name: "Test Player 2",
+        email: `test_u2_${Date.now()}@playslot.local`,
+        roleId: userRole.id,
+        roleName: "USER",
+        status: "ACTIVE",
+      },
+    });
+
+    const venue = await prisma.venue.create({
+      data: {
+        ownerId: admin.id,
+        name: "Vitest Temp Center",
+        slug: `vitest-temp-center-${Date.now()}`,
+        description: "Temporary center for concurrency verification",
+        address: "Test Road",
+        city: "Kochi",
+        latitude: 9.9312,
+        longitude: 76.2673,
+        phone: "+919000000000",
+        openingHours: JSON.stringify({
+          "0": { open: "06:00", close: "23:00" },
+          "1": { open: "06:00", close: "23:00" },
+          "2": { open: "06:00", close: "23:00" },
+          "3": { open: "06:00", close: "23:00" },
+          "4": { open: "06:00", close: "23:00" },
+          "5": { open: "06:00", close: "23:00" },
+          "6": { open: "06:00", close: "23:00" },
+        }),
+        status: "APPROVED",
+      },
+    });
+
+    const court = await prisma.court.create({
+      data: {
+        venueId: venue.id,
+        sportId: sport.id,
+        name: "Temp Turf 1",
+        slotDurationMin: 60,
+        basePriceInr: 1000,
+        capacity: 10,
+      },
+    });
+
+    venueId = venue.id;
+    courtId = court.id;
+    user1Id = u1.id;
+    user2Id = u2.id;
   });
 
   afterAll(async () => {
-    await prisma.slotLock.deleteMany({ where: { courtId, slotDate: testDate } });
-    await prisma.bookingSlot.deleteMany({ where: { courtId, slotDate: testDate } });
+    await prisma.slotLock.deleteMany({ where: { courtId } });
+    await prisma.bookingSlot.deleteMany({ where: { courtId } });
+    await prisma.booking.deleteMany({ where: { venueId } });
+    await prisma.court.deleteMany({ where: { id: courtId } });
+    await prisma.venue.deleteMany({ where: { id: venueId } });
+    await prisma.user.deleteMany({ where: { id: { in: [user1Id, user2Id] } } });
     await prisma.$disconnect();
   });
 
@@ -129,7 +186,6 @@ describe("Concurrency-Safe Double-Booking Prevention", () => {
       expect(rejected[0].reason).toBeInstanceOf(SlotConflictError);
     }
 
-    // Confirm the winning lock into a Booking and verify second user still cannot lock
     const winner = fulfilled[0].status === "fulfilled" ? fulfilled[0].value : null;
     expect(winner).not.toBeNull();
     if (!winner) return;

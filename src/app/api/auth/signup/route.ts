@@ -23,6 +23,12 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
+    if (body?.portal && body.portal !== "USER") {
+      return NextResponse.json(
+        { error: "Admin signup is disabled. Only the authorized Admin can sign in." },
+        { status: 403 }
+      );
+    }
     const parsed = signupSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -51,11 +57,11 @@ export async function POST(request: Request) {
       update: {},
       create: {
         name: portal,
-        description: portal === "VENUE_ADMIN" ? "Venue Owner/Manager" : "Player",
+        description: "Player",
       },
     });
 
-    const status = portal === "VENUE_ADMIN" ? "PENDING_APPROVAL" : "ACTIVE";
+    const status = "ACTIVE";
     const passwordHash = await hashPassword(password);
 
     const user = await prisma.user.create({
@@ -63,32 +69,13 @@ export async function POST(request: Request) {
         name,
         email,
         phone: cleanPhone,
-        city: city ?? "Bengaluru",
+        city: city ?? "",
         passwordHash,
         roleId: role.id,
         roleName: portal,
         status,
       },
     });
-
-    // Notify Super Admins when a new Venue Admin requests approval
-    if (portal === "VENUE_ADMIN") {
-      const superAdmins = await prisma.user.findMany({
-        where: { roleName: "SUPER_ADMIN", status: "ACTIVE" },
-        select: { id: true },
-      });
-      if (superAdmins.length > 0) {
-        await prisma.notification.createMany({
-          data: superAdmins.map((sa) => ({
-            userId: sa.id,
-            type: "APPROVAL",
-            title: "New Venue Admin Signup",
-            message: `${name} (${email}) applied for Venue Admin access.`,
-            link: "/super-admin/approvals",
-          })),
-        });
-      }
-    }
 
     await writeAuditLog({
       actorId: user.id,
@@ -99,17 +86,6 @@ export async function POST(request: Request) {
       metadata: { portal, status },
       ipAddress: ip,
     });
-
-    if (status === "PENDING_APPROVAL") {
-      return NextResponse.json(
-        {
-          pendingApproval: true,
-          message:
-            "Account created! A Super Admin must approve your Venue Admin application before you can sign in.",
-        },
-        { status: 201 }
-      );
-    }
 
     const response = NextResponse.json(
       {

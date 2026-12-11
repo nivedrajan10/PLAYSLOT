@@ -1,19 +1,25 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth/session";
-import { haversineKm, safeJsonParse } from "@/lib/utils";
+import { getCourtAvailability } from "@/lib/slots/engine";
+import { haversineKm, safeJsonParse, time24ToMinutes } from "@/lib/utils";
+import { getLocalDateString } from "@/lib/timezone";
 
 export async function GET(request: Request) {
   const user = await getSessionUser();
   const url = new URL(request.url);
 
-  const q = url.searchParams.get("q")?.trim().toLowerCase() || "";
+  const q = (url.searchParams.get("q") || url.searchParams.get("place") || "")
+    .trim()
+    .toLowerCase();
   const city = url.searchParams.get("city")?.trim() || "";
   const sportSlug = url.searchParams.get("sport")?.trim() || "";
   const indoorParam = url.searchParams.get("indoor");
   const minRating = Number(url.searchParams.get("minRating") || "0");
   const maxPrice = Number(url.searchParams.get("maxPrice") || "0");
   const minPriceFilter = Number(url.searchParams.get("minPrice") || "0");
+  const dateParam = url.searchParams.get("date")?.trim() || "";
+  const timeParam = url.searchParams.get("time")?.trim() || ""; // "morning"|"afternoon"|"evening"|"HH:MM"
   const amenitiesParam = url.searchParams.get("amenities")?.trim() || "";
   const requiredAmenities = amenitiesParam
     ? amenitiesParam.split(",").map((a) => a.trim()).filter(Boolean)
@@ -39,7 +45,7 @@ export async function GET(request: Request) {
           include: { sport: true },
         },
       },
-      orderBy: [{ ratingAvg: "desc" }, { reviewCount: "desc" }],
+      orderBy: [{ ratingAvg: "desc" }, { reviewCount: "desc" }, { createdAt: "desc" }],
     }),
     user
       ? prisma.favorite.findMany({
@@ -50,8 +56,16 @@ export async function GET(request: Request) {
   ]);
 
   const favSet = new Set(favRows.map((f) => f.venueId));
+  const availableCities = Array.from(
+    new Set(venuesRaw.map((v) => v.city).filter(Boolean))
+  ).sort();
 
-  const results = venuesRaw
+  const targetDate =
+    dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)
+      ? dateParam
+      : getLocalDateString(new Date(), "Asia/Kolkata");
+
+  const filteredBase = venuesRaw
     .map((v) => {
       const ams = safeJsonParse<string[]>(v.amenities, []);
       const sportMap = new Map<string, { name: string; emoji: string; slug: string }>();
@@ -76,6 +90,8 @@ export async function GET(request: Request) {
         name: v.name,
         slug: v.slug,
         city: v.city,
+        state: v.state,
+        pincode: v.pincode,
         address: v.address,
         latitude: v.latitude,
         longitude: v.longitude,
@@ -87,13 +103,14 @@ export async function GET(request: Request) {
         reviewCount: v.reviewCount,
         minPrice: minP,
         sports,
+        courts: v.courts,
         distanceKm,
         isFavorited: favSet.has(v.id),
       };
     })
     .filter((v) => {
       if (q) {
-        const hay = `${v.name} ${v.address} ${v.city} ${v.sports.map((s) => s.name).join(" ")}`.toLowerCase();
+        const hay = `${v.name} ${v.city} ${v.state} ${v.pincode} ${v.address} ${v.sports.map((s) => s.name).join(" ")}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       if (sportSlug && !v.sports.some((s) => s.slug === sportSlug)) return false;
@@ -111,9 +128,62 @@ export async function GET(request: Request) {
       return true;
     });
 
+  // Check real-time slot availability when date or time filter is provided
+  const checkTimeAvailability = Boolean(dateParam || timeParam);
+  const venuesWithAvailability = await Promise.all(
+    filteredBase.map(async (v) => {
+      let matchingOpenSlots = 0;
+      const relevantCourts = sportSlug
+        ? v.courts.filter((c) => c.sport.slug === sportSlug)
+        : v.courts;
+
+      if (relevantCourts.length > 0) {
+        const availList = await Promise.all(
+          relevantCourts.map((c) =>
+            getCourtAvailability({
+              courtId: c.id,
+              slotDate: targetDate,
+              currentUserId: user?.id ?? null,
+            })
+          )
+        );
+        for (const av of availList) {
+          if (!av) continue;
+          for (const slot of av.slots) {
+            if (slot.status !== "AVAILABLE" && !slot.lockedBySelf) continue;
+            if (!timeParam) {
+              matchingOpenSlots += 1;
+            } else if (timeParam === "morning") {
+              if (slot.startMinute >= 360 && slot.startMinute < 720) matchingOpenSlots += 1;
+            } else if (timeParam === "afternoon") {
+              if (slot.startMinute >= 720 && slot.startMinute < 1020) matchingOpenSlots += 1;
+            } else if (timeParam === "evening") {
+              if (slot.startMinute >= 1020 && slot.startMinute <= 1380) matchingOpenSlots += 1;
+            } else if (/^\d{2}:\d{2}$/.test(timeParam)) {
+              const targetMin = time24ToMinutes(timeParam);
+              if (targetMin >= slot.startMinute && targetMin < slot.endMinute) {
+                matchingOpenSlots += 1;
+              }
+            }
+          }
+        }
+      }
+
+      const { courts: _courts, ...rest } = v;
+      return {
+        ...rest,
+        availableSlotsCount: matchingOpenSlots,
+      };
+    })
+  );
+
+  const finalVenues = checkTimeAvailability
+    ? venuesWithAvailability.filter((v) => v.availableSlotsCount > 0)
+    : venuesWithAvailability;
+
   if (userLat !== null && userLng !== null) {
-    results.sort((a, b) => (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999));
+    finalVenues.sort((a, b) => (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999));
   }
 
-  return NextResponse.json({ venues: results });
+  return NextResponse.json({ venues: finalVenues, availableCities });
 }

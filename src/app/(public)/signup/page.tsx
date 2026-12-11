@@ -70,17 +70,13 @@ export default function PlayerSignupPage() {
                 <Input id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+9198..." />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="city">City</Label>
-                <select
+                <Label htmlFor="city">City / Place</Label>
+                <Input
                   id="city"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                >
-                  <option value="Bengaluru">Bengaluru</option>
-                  <option value="Mumbai">Mumbai</option>
-                  <option value="Delhi NCR">Delhi NCR</option>
-                </select>
+                  placeholder="Your city or town"
+                />
               </div>
             </div>
             <div className="space-y-1.5">
