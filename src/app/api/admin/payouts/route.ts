@@ -4,12 +4,11 @@ import { requireRole } from "@/lib/auth/session";
 import { minutesToTime12 } from "@/lib/utils";
 
 export async function GET() {
-  const { user, error } = await requireRole(["VENUE_ADMIN"]);
+  const { error } = await requireRole(["VENUE_ADMIN"]);
   if (error) return error;
 
   const bookings = await prisma.booking.findMany({
     where: {
-      venue: { ownerId: user.id },
       status: { in: ["CONFIRMED", "COMPLETED"] },
     },
     include: {
@@ -19,7 +18,6 @@ export async function GET() {
   });
 
   const refunds = await prisma.refund.findMany({
-    where: { booking: { venue: { ownerId: user.id } } },
     select: { amountInr: true },
   });
 

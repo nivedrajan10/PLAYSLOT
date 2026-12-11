@@ -53,11 +53,10 @@ function buildOpeningHours(open: string, close: string) {
 }
 
 export async function GET() {
-  const { user, error } = await requireRole(["VENUE_ADMIN"]);
+  const { error } = await requireRole(["VENUE_ADMIN"]);
   if (error) return error;
 
   const venues = await prisma.venue.findMany({
-    where: { ownerId: user.id },
     include: {
       courts: { include: { sport: true } },
       _count: { select: { bookings: true, reviews: true } },
@@ -160,8 +159,8 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Venue id is required" }, { status: 400 });
   }
 
-  const existing = await prisma.venue.findFirst({
-    where: { id, ownerId: user.id },
+  const existing = await prisma.venue.findUnique({
+    where: { id },
   });
   if (!existing) {
     return NextResponse.json({ error: "Venue not found" }, { status: 404 });
@@ -217,8 +216,8 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "Venue id required" }, { status: 400 });
   }
 
-  const existing = await prisma.venue.findFirst({
-    where: { id, ownerId: user.id },
+  const existing = await prisma.venue.findUnique({
+    where: { id },
   });
   if (!existing) {
     return NextResponse.json({ error: "Venue not found" }, { status: 404 });

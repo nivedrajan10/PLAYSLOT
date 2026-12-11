@@ -17,11 +17,9 @@ export default async function VenueAdminDashboardPage() {
 
   const [venues, bookings] = await Promise.all([
     prisma.venue.findMany({
-      where: { ownerId: user.id },
       include: { _count: { select: { courts: true, bookings: true } } },
     }),
     prisma.booking.findMany({
-      where: { venue: { ownerId: user.id } },
       include: {
         venue: { select: { name: true } },
         slots: true,

@@ -8,6 +8,7 @@ export const ADMIN_NAV: PortalNavItem[] = [
   { href: "/admin/coupons", label: "Coupons & Offers", icon: "coupons" },
   { href: "/admin/enterprise", label: "Corporate & Recurring", icon: "enterprise" },
   { href: "/admin/payouts", label: "Earnings & Payouts", icon: "payouts" },
+  { href: "/admin/team", label: "Admin Access", icon: "users" },
 ];
 
 export const SUPER_ADMIN_NAV: PortalNavItem[] = [

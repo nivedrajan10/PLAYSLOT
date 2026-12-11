@@ -21,11 +21,11 @@ const couponSchema = z.object({
 });
 
 export async function GET() {
-  const { user, error } = await requireRole(["VENUE_ADMIN"]);
+  const { error } = await requireRole(["VENUE_ADMIN"]);
   if (error) return error;
 
   const coupons = await prisma.coupon.findMany({
-    where: { venue: { ownerId: user.id } },
+    where: { venueId: { not: null } },
     include: { venue: { select: { name: true } } },
     orderBy: { createdAt: "desc" },
   });
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
   const csrfError = verifyCsrfOrigin(request);
   if (csrfError) return csrfError;
 
-  const { user, error } = await requireRole(["VENUE_ADMIN"]);
+  const { error } = await requireRole(["VENUE_ADMIN"]);
   if (error) return error;
 
   const body = await request.json();
@@ -49,8 +49,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const venue = await prisma.venue.findFirst({
-    where: { id: parsed.data.venueId, ownerId: user.id },
+  const venue = await prisma.venue.findUnique({
+    where: { id: parsed.data.venueId },
   });
   if (!venue) {
     return NextResponse.json({ error: "Venue not found" }, { status: 404 });
@@ -84,13 +84,13 @@ export async function PATCH(request: Request) {
   const csrfError = verifyCsrfOrigin(request);
   if (csrfError) return csrfError;
 
-  const { user, error } = await requireRole(["VENUE_ADMIN"]);
+  const { error } = await requireRole(["VENUE_ADMIN"]);
   if (error) return error;
 
   const body = await request.json();
   const id = typeof body?.id === "string" ? body.id : "";
-  const existing = await prisma.coupon.findFirst({
-    where: { id, venue: { ownerId: user.id } },
+  const existing = await prisma.coupon.findUnique({
+    where: { id },
   });
   if (!existing) {
     return NextResponse.json({ error: "Coupon not found" }, { status: 404 });

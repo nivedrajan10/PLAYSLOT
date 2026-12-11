@@ -86,13 +86,17 @@ async function main() {
     },
   });
 
-  // Enforce single Admin account: reassign any venues from old admin emails and remove extras
-  const oldAdmins = await prisma.user.findMany({
-    where: { roleName: "VENUE_ADMIN", email: { not: adminEmail } },
+  // Clean up only the legacy default placeholder if primary owner email changed
+  const legacyAdmins = await prisma.user.findMany({
+    where: {
+      roleName: "VENUE_ADMIN",
+      email: "admin@playslot.in",
+      NOT: { email: adminEmail },
+    },
     select: { id: true },
   });
-  if (oldAdmins.length > 0) {
-    const oldIds = oldAdmins.map((a) => a.id);
+  if (legacyAdmins.length > 0) {
+    const oldIds = legacyAdmins.map((a) => a.id);
     await prisma.venue.updateMany({
       where: { ownerId: { in: oldIds } },
       data: { ownerId: adminUser.id },

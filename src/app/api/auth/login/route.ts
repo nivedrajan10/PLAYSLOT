@@ -49,24 +49,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const configuredAdminEmail = process.env.ADMIN_EMAIL?.toLowerCase().trim();
-
-    // Enforce single authorized Admin email when configured
-    if (
-      user.roleName === "VENUE_ADMIN" &&
-      configuredAdminEmail &&
-      user.email !== configuredAdminEmail
-    ) {
-      return NextResponse.json(
-        { error: "Access restricted to the sole authorized owner email." },
-        { status: 403 }
-      );
-    }
-
     // Strict portal isolation:
     // - Regular users cannot sign in via /admin/login or /super-admin/login
     // - Super Admin must use /super-admin/login
-    // - Sole Owner Admin (VENUE_ADMIN) can sign in via /admin/login OR the main /login page
+    // - Authorized Admins (VENUE_ADMIN) can sign in via /admin/login OR the main /login page
     const isOwnerSigningInFromMain =
       portal === "USER" && user.roleName === "VENUE_ADMIN";
 

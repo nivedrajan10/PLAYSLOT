@@ -33,17 +33,15 @@ const recurringSchema = z.object({
 });
 
 export async function GET() {
-  const { user, error } = await requireRole(["VENUE_ADMIN"]);
+  const { error } = await requireRole(["VENUE_ADMIN"]);
   if (error) return error;
 
   const [corporates, recurrings, invoices] = await Promise.all([
     prisma.corporateAccount.findMany({
-      where: { venue: { ownerId: user.id } },
       include: { venue: { select: { name: true } } },
       orderBy: { createdAt: "desc" },
     }),
     prisma.recurringBooking.findMany({
-      where: { venue: { ownerId: user.id } },
       include: {
         venue: { select: { name: true, gstin: true } },
         court: { include: { sport: true } },
@@ -54,7 +52,6 @@ export async function GET() {
     }),
     prisma.booking.findMany({
       where: {
-        venue: { ownerId: user.id },
         invoiceNumber: { not: null },
       },
       include: {
@@ -88,8 +85,8 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const venue = await prisma.venue.findFirst({
-      where: { id: parsed.data.venueId, ownerId: user.id },
+    const venue = await prisma.venue.findUnique({
+      where: { id: parsed.data.venueId },
     });
     if (!venue) return NextResponse.json({ error: "Venue not found" }, { status: 404 });
 
@@ -108,7 +105,7 @@ export async function POST(request: Request) {
 
   const d = parsed.data;
   const court = await prisma.court.findFirst({
-    where: { id: d.courtId, venueId: d.venueId, venue: { ownerId: user.id } },
+    where: { id: d.courtId, venueId: d.venueId },
     include: { venue: true, pricingRules: { where: { isActive: true } } },
   });
   if (!court) {

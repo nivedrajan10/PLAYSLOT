@@ -14,11 +14,10 @@ const bookingActionSchema = z.object({
 });
 
 export async function GET() {
-  const { user, error } = await requireRole(["VENUE_ADMIN"]);
+  const { error } = await requireRole(["VENUE_ADMIN"]);
   if (error) return error;
 
   const bookings = await prisma.booking.findMany({
-    where: { venue: { ownerId: user.id } },
     include: {
       user: { select: { name: true, email: true, phone: true } },
       venue: { select: { id: true, name: true, gstin: true, address: true } },
@@ -45,8 +44,8 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Invalid booking action" }, { status: 400 });
   }
 
-  const booking = await prisma.booking.findFirst({
-    where: { id: parsed.data.bookingId, venue: { ownerId: user.id } },
+  const booking = await prisma.booking.findUnique({
+    where: { id: parsed.data.bookingId },
     include: { user: true, payments: true, venue: true },
   });
   if (!booking) {

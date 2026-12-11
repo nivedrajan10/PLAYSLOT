@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   const csrfError = verifyCsrfOrigin(request);
   if (csrfError) return csrfError;
 
-  const { user, error } = await requireRole(["VENUE_ADMIN"]);
+  const { error } = await requireRole(["VENUE_ADMIN"]);
   if (error) return error;
 
   const body = await request.json();
@@ -32,8 +32,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const court = await prisma.court.findFirst({
-    where: { id: parsed.data.courtId, venue: { ownerId: user.id } },
+  const court = await prisma.court.findUnique({
+    where: { id: parsed.data.courtId },
   });
   if (!court) {
     return NextResponse.json({ error: "Court not found" }, { status: 404 });
@@ -60,13 +60,13 @@ export async function DELETE(request: Request) {
   const csrfError = verifyCsrfOrigin(request);
   if (csrfError) return csrfError;
 
-  const { user, error } = await requireRole(["VENUE_ADMIN"]);
+  const { error } = await requireRole(["VENUE_ADMIN"]);
   if (error) return error;
 
   const url = new URL(request.url);
   const id = url.searchParams.get("id") ?? "";
-  const rule = await prisma.pricingRule.findFirst({
-    where: { id, court: { venue: { ownerId: user.id } } },
+  const rule = await prisma.pricingRule.findUnique({
+    where: { id },
   });
   if (!rule) {
     return NextResponse.json({ error: "Rule not found" }, { status: 404 });
