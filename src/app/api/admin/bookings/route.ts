@@ -6,6 +6,7 @@ import { verifyCsrfOrigin } from "@/lib/auth/csrf";
 import { writeAuditLog } from "@/lib/audit";
 import { getPaymentProvider } from "@/lib/payments/provider";
 import { dispatchNotification } from "@/lib/notifications/mailer";
+import { canAdminCancelBooking } from "@/lib/bookings";
 
 const bookingActionSchema = z.object({
   bookingId: z.string().min(1),
@@ -17,15 +18,33 @@ export async function GET() {
   const { error } = await requireRole(["VENUE_ADMIN"]);
   if (error) return error;
 
+  const now = new Date();
   const bookings = await prisma.booking.findMany({
+    where: {
+      slots: {
+        some: {
+          endTimeUtc: { gt: now },
+        },
+      },
+    },
     include: {
       user: { select: { name: true, email: true, phone: true } },
-      venue: { select: { id: true, name: true, gstin: true, address: true } },
-      slots: { include: { court: { include: { sport: true } } } },
+      venue: { select: { id: true, name: true, gstin: true, address: true, isFreeBooking: true } },
+      slots: {
+        include: { court: { include: { sport: true } } },
+        orderBy: { startTimeUtc: "asc" },
+      },
       payments: true,
     },
     orderBy: { createdAt: "desc" },
     take: 100,
+  });
+
+  // Order soonest upcoming reservation first
+  bookings.sort((a, b) => {
+    const aTime = a.slots[0]?.startTimeUtc.getTime() ?? Number.MAX_SAFE_INTEGER;
+    const bTime = b.slots[0]?.startTimeUtc.getTime() ?? Number.MAX_SAFE_INTEGER;
+    return aTime - bTime;
   });
 
   return NextResponse.json({ bookings });
@@ -60,6 +79,25 @@ export async function PATCH(request: Request) {
   } as const;
   const nextStatus = statusMap[parsed.data.action];
 
+  if (nextStatus === "CANCELLED" && !canAdminCancelBooking(booking.status)) {
+    return NextResponse.json(
+      {
+        error:
+          booking.status === "COMPLETED"
+            ? "Played bookings cannot be cancelled or refunded."
+            : "This booking can no longer be cancelled.",
+      },
+      { status: 400 }
+    );
+  }
+
+  if (booking.status === "CANCELLED") {
+    return NextResponse.json(
+      { error: "Cancelled bookings cannot be updated." },
+      { status: 400 }
+    );
+  }
+
   if (nextStatus === "CANCELLED") {
     await prisma.$transaction(async (tx) => {
       await tx.booking.update({
@@ -76,7 +114,9 @@ export async function PATCH(request: Request) {
       });
     });
 
-    const captured = booking.payments.find((p) => p.status === "CAPTURED");
+    const captured = booking.payments.find(
+      (p) => p.status === "CAPTURED" && p.amountInr > 0
+    );
     if (captured) {
       const provider = getPaymentProvider();
       const ref = await provider.refundPayment({
