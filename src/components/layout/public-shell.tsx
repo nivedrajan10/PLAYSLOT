@@ -10,6 +10,7 @@ import {
   Home,
   LogOut,
   ShieldCheck,
+  Trees,
   User as UserIcon,
   Zap,
 } from "lucide-react";
@@ -48,8 +49,16 @@ export function PublicShell({
   const navLinks = [
     { href: "/", label: "Home", icon: Home },
     { href: "/explore", label: "Explore", icon: Compass },
+    { href: "/free-grounds", label: "Free Grounds", icon: Trees },
     { href: "/bookings", label: "Bookings", icon: CalendarCheck },
     { href: "/favorites", label: "Saved", icon: Heart },
+  ];
+
+  const mobileNavLinks = [
+    { href: "/", label: "Home", icon: Home },
+    { href: "/explore", label: "Explore", icon: Compass },
+    { href: "/free-grounds", label: "Free", icon: Trees },
+    { href: "/bookings", label: "Bookings", icon: CalendarCheck },
   ];
 
   return (
@@ -180,7 +189,7 @@ export function PublicShell({
         className="fixed bottom-0 inset-x-0 z-40 border-t border-border bg-background/95 backdrop-blur-md md:hidden"
       >
         <div className="grid grid-cols-5 h-16">
-          {navLinks.map((item) => {
+          {mobileNavLinks.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
             return (

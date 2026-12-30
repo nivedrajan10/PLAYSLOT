@@ -20,6 +20,7 @@ interface SportOpt {
 interface VenueOpt {
   id: string;
   name: string;
+  isFreeBooking?: boolean;
 }
 
 interface CourtRow {
@@ -29,7 +30,7 @@ interface CourtRow {
   basePriceInr: number;
   capacity: number;
   isIndoor: boolean;
-  venue: { id: string; name: string };
+  venue: { id: string; name: string; isFreeBooking?: boolean };
   sport: { id: string; name: string; emoji: string };
   pricingRules: { id: string; name: string; ruleType: string; startMinute: number; endMinute: number; multiplier: number | null; priceInr: number | null }[];
   blockedSlots: { id: string; slotDate: string; startMinute: number; endMinute: number; reason: string }[];
@@ -70,10 +71,14 @@ export default function AdminCourtsPage() {
     ]);
     if (cRes.ok) {
       const cData = await cRes.json();
-      setCourts(cData.courts ?? []);
-      if (cData.courts?.[0]) {
-        setRuleCourtId((prev) => prev || cData.courts[0].id);
-        setBlockCourtId((prev) => prev || cData.courts[0].id);
+      const loaded: CourtRow[] = cData.courts ?? [];
+      setCourts(loaded);
+      const firstPaid = loaded.find((c) => !c.venue.isFreeBooking);
+      if (firstPaid) {
+        setRuleCourtId((prev) => prev || firstPaid.id);
+      }
+      if (loaded[0]) {
+        setBlockCourtId((prev) => prev || loaded[0].id);
       }
     }
     if (vRes.ok) {
@@ -92,8 +97,13 @@ export default function AdminCourtsPage() {
     loadAll();
   }, []);
 
+  const selectedVenue = venues.find((v) => v.id === venueId);
+  const selectedVenueIsFree = Boolean(selectedVenue?.isFreeBooking);
+  const paidCourts = courts.filter((c) => !c.venue.isFreeBooking);
+
   async function createCourt(e: React.FormEvent) {
     e.preventDefault();
+    const effectivePrice = selectedVenueIsFree ? 0 : basePrice;
     const res = await fetch("/api/admin/courts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -102,7 +112,7 @@ export default function AdminCourtsPage() {
         sportId,
         name: courtName,
         slotDurationMin: duration,
-        basePriceInr: basePrice,
+        basePriceInr: effectivePrice,
         capacity,
       }),
     });
@@ -198,7 +208,9 @@ export default function AdminCourtsPage() {
                     className="flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
                   >
                     {venues.map((v) => (
-                      <option key={v.id} value={v.id}>{v.name}</option>
+                      <option key={v.id} value={v.id}>
+                        {v.name} {v.isFreeBooking ? "(Free Ground)" : ""}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -233,7 +245,13 @@ export default function AdminCourtsPage() {
                   </div>
                   <div className="space-y-1">
                     <Label>Base ₹</Label>
-                    <Input type="number" value={basePrice} onChange={(e) => setBasePrice(Number(e.target.value))} />
+                    <Input
+                      type="number"
+                      min={selectedVenueIsFree ? 0 : 50}
+                      disabled={selectedVenueIsFree}
+                      value={selectedVenueIsFree ? 0 : basePrice}
+                      onChange={(e) => setBasePrice(Number(e.target.value))}
+                    />
                   </div>
                   <div className="space-y-1">
                     <Label>Cap.</Label>
@@ -261,7 +279,7 @@ export default function AdminCourtsPage() {
                     onChange={(e) => setRuleCourtId(e.target.value)}
                     className="flex h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
                   >
-                    {courts.map((c) => (
+                    {paidCourts.map((c) => (
                       <option key={c.id} value={c.id}>{c.venue.name} — {c.name}</option>
                     ))}
                   </select>
@@ -364,9 +382,16 @@ export default function AdminCourtsPage() {
                       <span>{c.sport.emoji}</span>
                       <span className="font-semibold">{c.name}</span>
                       <Badge variant="outline">{c.venue.name}</Badge>
+                      {c.venue.isFreeBooking && (
+                        <Badge variant="solid">FREE GROUND</Badge>
+                      )}
                     </div>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {c.slotDurationMin} min slots &bull; Base {formatInr(c.basePriceInr)} &bull; Cap {c.capacity}
+                      {c.slotDurationMin} min slots &bull;{" "}
+                      {c.venue.isFreeBooking || c.basePriceInr === 0
+                        ? "Free (₹0)"
+                        : `Base ${formatInr(c.basePriceInr)}`}{" "}
+                      &bull; Cap {c.capacity}
                     </p>
                   </div>
                 </div>

@@ -20,7 +20,14 @@ import {
 interface LockPayload {
   lockGroupId: string;
   expiresAt: string;
-  venue: { id: string; name: string; slug: string; city: string; address: string };
+  venue: {
+    id: string;
+    name: string;
+    slug: string;
+    city: string;
+    address: string;
+    isFreeBooking?: boolean;
+  };
   court: { id: string; name: string; sport: { name: string; emoji: string } };
   locks: { id: string; slotDate: string; startMinute: number; endMinute: number; priceInr: number }[];
   pricing: { subtotalInr: number; gstPercent: number; gstInr: number; totalInr: number };
@@ -185,6 +192,30 @@ export default function CheckoutBookPage({
     }
   }
 
+  async function confirmFreeBooking() {
+    if (!data) return;
+    setPaying(true);
+    try {
+      const res = await fetch("/api/bookings/confirm-free", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lockGroupId: lockId,
+          notes,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        toast.error(d.error ?? "Could not confirm free booking");
+        return;
+      }
+      setConfirmed({ booking: d.booking, qrDataUrl: d.qrDataUrl });
+      toast.success("Free ground booking confirmed!");
+    } finally {
+      setPaying(false);
+    }
+  }
+
   async function releaseLock() {
     await fetch(`/api/slots/lock?lockGroupId=${encodeURIComponent(lockId)}`, {
       method: "DELETE",
@@ -208,12 +239,13 @@ export default function CheckoutBookPage({
     }
   }
 
-  const discount = appliedCoupon?.discountInr ?? 0;
-  const subtotal = data?.pricing.subtotalInr ?? 0;
-  const gstPct = data?.pricing.gstPercent ?? 18;
+  const isFree = Boolean(data?.venue.isFreeBooking);
+  const discount = isFree ? 0 : appliedCoupon?.discountInr ?? 0;
+  const subtotal = isFree ? 0 : data?.pricing.subtotalInr ?? 0;
+  const gstPct = isFree ? 0 : data?.pricing.gstPercent ?? 18;
   const taxable = Math.max(0, subtotal - discount);
-  const gstInr = Math.round(taxable * (gstPct / 100) * 100) / 100;
-  const grandTotal = Math.round((taxable + gstInr) * 100) / 100;
+  const gstInr = isFree ? 0 : Math.round(taxable * (gstPct / 100) * 100) / 100;
+  const grandTotal = isFree ? 0 : Math.round((taxable + gstInr) * 100) / 100;
 
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
@@ -244,9 +276,11 @@ export default function CheckoutBookPage({
                 <Button asChild>
                   <Link href="/bookings">View My Bookings</Link>
                 </Button>
-                <Button variant="outline" onClick={createSplitLink}>
-                  <Share2 className="h-4 w-4" /> Split Cost / Invite Friends
-                </Button>
+                {confirmed.booking.totalInr > 0 && (
+                  <Button variant="outline" onClick={createSplitLink}>
+                    <Share2 className="h-4 w-4" /> Split Cost / Invite Friends
+                  </Button>
+                )}
               </div>
               {splitLink && (
                 <div className="w-full rounded-xl bg-muted p-3 text-xs flex items-center justify-between gap-2">
@@ -309,68 +343,101 @@ export default function CheckoutBookPage({
                           {g.slotDate} &bull; {minutesToTime12(g.startMinute)} –{" "}
                           {minutesToTime12(g.endMinute)} ({formatDurationLabel(g.durationMin)})
                         </span>
-                        <span className="font-semibold">{formatInr(g.priceInr)}</span>
+                        <span className="font-semibold">
+                          {isFree || g.priceInr === 0 ? "Free (₹0)" : formatInr(g.priceInr)}
+                        </span>
                       </div>
                     ))}
                   </div>
 
-                  {/* Coupon */}
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <TicketPercent className="h-4 w-4 text-muted-foreground absolute left-3 top-3" />
-                      <Input
-                        value={couponInput}
-                        onChange={(e) => setCouponInput(e.target.value)}
-                        placeholder="Promo code (try PLAY20)"
-                        className="pl-9 uppercase"
-                      />
+                  {/* Coupon (Paid Venues Only) */}
+                  {!isFree && (
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <TicketPercent className="h-4 w-4 text-muted-foreground absolute left-3 top-3" />
+                        <Input
+                          value={couponInput}
+                          onChange={(e) => setCouponInput(e.target.value)}
+                          placeholder="Promo code (try PLAY20)"
+                          className="pl-9 uppercase"
+                        />
+                      </div>
+                      <Button type="button" variant="outline" onClick={applyCoupon}>
+                        Apply
+                      </Button>
                     </div>
-                    <Button type="button" variant="outline" onClick={applyCoupon}>
-                      Apply
-                    </Button>
-                  </div>
+                  )}
 
                   <Input
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Optional note for venue (e.g. need 2 rental rackets)"
+                    placeholder={
+                      isFree
+                        ? "Optional note for ground coordinator..."
+                        : "Optional note for venue (e.g. need 2 rental rackets)"
+                    }
                   />
                 </CardContent>
               </Card>
 
               <Card className="md:col-span-2 h-fit">
                 <CardHeader>
-                  <CardTitle>Price Breakdown</CardTitle>
+                  <CardTitle>{isFree ? "Free Ground Pass" : "Price Breakdown"}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Subtotal</span>
-                    <span>{formatInr(subtotal)}</span>
-                  </div>
-                  {discount > 0 && (
-                    <div className="flex justify-between text-primary font-medium">
-                      <span>Coupon ({appliedCoupon?.code})</span>
-                      <span>-{formatInr(discount)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">GST ({gstPct}%)</span>
-                    <span>{formatInr(gstInr)}</span>
-                  </div>
-                  <div className="flex justify-between font-display text-lg font-bold border-t border-border pt-2">
-                    <span>Total Payable</span>
-                    <span className="text-primary">{formatInr(grandTotal)}</span>
-                  </div>
+                  {isFree ? (
+                    <>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Ground Fee</span>
+                        <span className="font-medium text-primary">Free (₹0)</span>
+                      </div>
+                      <div className="flex justify-between font-display text-lg font-bold border-t border-border pt-2">
+                        <span>Total Payable</span>
+                        <span className="text-primary">₹0 (Free)</span>
+                      </div>
 
-                  <Button
-                    className="w-full"
-                    size="lg"
-                    disabled={paying}
-                    onClick={startPayment}
-                  >
-                    <CreditCard className="h-4 w-4" />
-                    {paying ? "Processing..." : `Pay ${formatInr(grandTotal)}`}
-                  </Button>
+                      <Button
+                        className="w-full"
+                        size="lg"
+                        disabled={paying}
+                        onClick={confirmFreeBooking}
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        {paying ? "Confirming..." : "Confirm Free Booking"}
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Subtotal</span>
+                        <span>{formatInr(subtotal)}</span>
+                      </div>
+                      {discount > 0 && (
+                        <div className="flex justify-between text-primary font-medium">
+                          <span>Coupon ({appliedCoupon?.code})</span>
+                          <span>-{formatInr(discount)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">GST ({gstPct}%)</span>
+                        <span>{formatInr(gstInr)}</span>
+                      </div>
+                      <div className="flex justify-between font-display text-lg font-bold border-t border-border pt-2">
+                        <span>Total Payable</span>
+                        <span className="text-primary">{formatInr(grandTotal)}</span>
+                      </div>
+
+                      <Button
+                        className="w-full"
+                        size="lg"
+                        disabled={paying}
+                        onClick={startPayment}
+                      >
+                        <CreditCard className="h-4 w-4" />
+                        {paying ? "Processing..." : `Pay ${formatInr(grandTotal)}`}
+                      </Button>
+                    </>
+                  )}
                   <Button
                     type="button"
                     variant="ghost"
@@ -381,7 +448,10 @@ export default function CheckoutBookPage({
                     Cancel &amp; Release Hold
                   </Button>
                   <p className="text-[11px] text-muted-foreground flex items-center gap-1 justify-center">
-                    <ShieldCheck className="h-3.5 w-3.5 text-primary" /> Secured by Razorpay Test Gateway
+                    <ShieldCheck className="h-3.5 w-3.5 text-primary" />{" "}
+                    {isFree
+                      ? "Instant QR Pass • Zero Payment Required"
+                      : "Secured by Razorpay Test Gateway"}
                   </p>
                 </CardContent>
               </Card>

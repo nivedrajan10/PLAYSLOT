@@ -109,6 +109,7 @@ model Venue {
   openingHours       String   @default("{}") // JSON map { "0": {"open":"06:00","close":"23:00"}, ... }
   holidays           String   @default("[]") // JSON array of YYYY-MM-DD strings
   isIndoor           Boolean  @default(false)
+  isFreeBooking      Boolean  @default(false)
   status             String   @default("PENDING") // PENDING | APPROVED | REJECTED | SUSPENDED
   rejectionReason    String?
   ratingAvg          Float    @default(0)
@@ -126,6 +127,7 @@ model Venue {
   recurringBookings RecurringBooking[]
 
   @@index([city, status])
+  @@index([isFreeBooking, status])
   @@index([status, ratingAvg])
   @@index([ownerId])
 }

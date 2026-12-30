@@ -3,6 +3,7 @@ import type { PortalNavItem } from "@/components/layout/portal-shell";
 export const ADMIN_NAV: PortalNavItem[] = [
   { href: "/admin/dashboard", label: "Dashboard", icon: "dashboard" },
   { href: "/admin/venues", label: "My Venues", icon: "venues" },
+  { href: "/admin/free-grounds", label: "Free Grounds", icon: "freeGrounds" },
   { href: "/admin/courts", label: "Courts & Pricing", icon: "courts" },
   { href: "/admin/bookings", label: "Bookings Calendar", icon: "bookings" },
   { href: "/admin/coupons", label: "Coupons & Offers", icon: "coupons" },

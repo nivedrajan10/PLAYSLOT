@@ -10,7 +10,7 @@ const courtSchema = z.object({
   name: z.string().min(2).max(100),
   surfaceType: z.string().max(60).optional(),
   slotDurationMin: z.coerce.number().int().refine((n) => [30, 60, 90].includes(n)),
-  basePriceInr: z.coerce.number().int().min(50).max(50000),
+  basePriceInr: z.coerce.number().int().min(0).max(50000),
   capacity: z.coerce.number().int().min(1).max(100).default(10),
   isIndoor: z.boolean().default(false),
 });
@@ -21,7 +21,7 @@ export async function GET() {
 
   const courts = await prisma.court.findMany({
     include: {
-      venue: { select: { id: true, name: true, city: true } },
+      venue: { select: { id: true, name: true, city: true, isFreeBooking: true } },
       sport: { select: { id: true, name: true, emoji: true } },
       pricingRules: true,
       blockedSlots: { orderBy: { slotDate: "asc" } },
@@ -55,8 +55,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Venue not found" }, { status: 404 });
   }
 
+  if (!venue.isFreeBooking && parsed.data.basePriceInr < 50) {
+    return NextResponse.json(
+      { error: "Paid venue courts must have a slot price of at least ₹50." },
+      { status: 400 }
+    );
+  }
+
   const court = await prisma.court.create({
-    data: parsed.data,
+    data: {
+      ...parsed.data,
+      basePriceInr: venue.isFreeBooking ? 0 : parsed.data.basePriceInr,
+    },
     include: { sport: true, venue: true },
   });
 
@@ -74,9 +84,25 @@ export async function PATCH(request: Request) {
   const id = typeof body?.id === "string" ? body.id : "";
   const court = await prisma.court.findUnique({
     where: { id },
+    include: { venue: { select: { isFreeBooking: true } } },
   });
   if (!court) {
     return NextResponse.json({ error: "Court not found" }, { status: 404 });
+  }
+
+  if (typeof body.basePriceInr === "number") {
+    if (court.venue.isFreeBooking && body.basePriceInr !== 0) {
+      return NextResponse.json(
+        { error: "Free ground courts must keep slot price at ₹0." },
+        { status: 400 }
+      );
+    }
+    if (!court.venue.isFreeBooking && body.basePriceInr < 50) {
+      return NextResponse.json(
+        { error: "Paid venue courts require slot price >= ₹50." },
+        { status: 400 }
+      );
+    }
   }
 
   const updated = await prisma.court.update({

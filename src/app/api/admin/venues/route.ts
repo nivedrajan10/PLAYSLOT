@@ -10,7 +10,7 @@ const initialCourtSchema = z.object({
   sportId: z.string().min(1),
   name: z.string().min(2).max(100),
   slotDurationMin: z.coerce.number().int().refine((n) => [30, 60, 90].includes(n)),
-  basePriceInr: z.coerce.number().int().min(50).max(50000),
+  basePriceInr: z.coerce.number().int().min(0).max(50000),
   capacity: z.coerce.number().int().min(1).max(100).default(10),
 });
 
@@ -36,6 +36,7 @@ const venueSchema = z.object({
   openingHours: z.record(z.any()).optional(),
   holidays: z.array(z.string()).default([]),
   isIndoor: z.boolean().default(false),
+  isFreeBooking: z.boolean().default(false),
   gstin: z.string().max(20).optional(),
   initialCourt: initialCourtSchema.optional(),
 });
@@ -52,11 +53,20 @@ function buildOpeningHours(open: string, close: string) {
   };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const { error } = await requireRole(["VENUE_ADMIN"]);
   if (error) return error;
 
+  const scope = new URL(request.url).searchParams.get("scope");
+  const where =
+    scope === "free"
+      ? { isFreeBooking: true }
+      : scope === "paid"
+      ? { isFreeBooking: false }
+      : {};
+
   const venues = await prisma.venue.findMany({
+    where,
     include: {
       courts: { include: { sport: true } },
       _count: { select: { bookings: true, reviews: true } },
@@ -84,6 +94,22 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
+  if (!d.isFreeBooking && d.initialCourt && d.initialCourt.basePriceInr < 50) {
+    return NextResponse.json(
+      {
+        error:
+          "Paid sports centers require slot price >= ₹50. Use the Free Grounds section to add free grounds.",
+      },
+      { status: 400 }
+    );
+  }
+  if (d.isFreeBooking && !d.initialCourt) {
+    return NextResponse.json(
+      { error: "Free booking ground requires an initial sport and ground/court setup." },
+      { status: 400 }
+    );
+  }
+
   const baseSlug = slugify(d.name);
   const slug = `${baseSlug}-${Math.floor(100 + Math.random() * 899)}`;
 
@@ -104,13 +130,14 @@ export async function POST(request: Request) {
       photos: JSON.stringify(d.photos),
       amenities: JSON.stringify(d.amenities),
       rules: d.rules ?? null,
-      cancellationPolicy: d.cancellationPolicy,
+      cancellationPolicy: d.isFreeBooking ? "FREE_BEFORE_4H" : d.cancellationPolicy,
       openingHours: JSON.stringify(
         d.openingHours ?? buildOpeningHours(d.openTime, d.closeTime)
       ),
       holidays: JSON.stringify(d.holidays),
       isIndoor: d.isIndoor,
-      gstin: d.gstin ?? null,
+      isFreeBooking: d.isFreeBooking,
+      gstin: d.isFreeBooking ? null : d.gstin ?? null,
       // Sole Admin creates live centers immediately
       status: "APPROVED",
       ...(d.initialCourt
@@ -120,7 +147,7 @@ export async function POST(request: Request) {
                 sportId: d.initialCourt.sportId,
                 name: d.initialCourt.name,
                 slotDurationMin: d.initialCourt.slotDurationMin,
-                basePriceInr: d.initialCourt.basePriceInr,
+                basePriceInr: d.isFreeBooking ? 0 : d.initialCourt.basePriceInr,
                 capacity: d.initialCourt.capacity,
                 isIndoor: d.isIndoor,
                 isActive: true,

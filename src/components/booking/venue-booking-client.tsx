@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Calendar,
@@ -60,6 +61,7 @@ interface VenueDetailProps {
     rules: string | null;
     cancellationPolicy: string;
     isIndoor: boolean;
+    isFreeBooking?: boolean;
     ratingAvg: number;
     reviewCount: number;
     courts: CourtItem[];
@@ -269,6 +271,15 @@ export function VenueBookingClient({
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 space-y-8">
+      <div>
+        <Link
+          href={venue.isFreeBooking ? "/free-grounds" : "/explore"}
+          className="text-xs font-semibold text-primary hover:underline"
+        >
+          &larr; Back to {venue.isFreeBooking ? "Free Sports Grounds" : "Sports Centers"}
+        </Link>
+      </div>
+
       {/* Gallery + Header */}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2 relative h-64 sm:h-80 overflow-hidden rounded-2xl bg-muted">
@@ -288,6 +299,11 @@ export function VenueBookingClient({
           <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between text-white">
             <div>
               <div className="flex items-center gap-2 mb-1">
+                {venue.isFreeBooking && (
+                  <Badge className="bg-emerald-500 text-white border-0 font-bold">
+                    FREE GROUND • ₹0
+                  </Badge>
+                )}
                 <Badge variant="solid">{venue.isIndoor ? "Indoor" : "Outdoor"}</Badge>
                 <span className="inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-0.5 text-xs font-semibold">
                   <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
@@ -391,8 +407,12 @@ export function VenueBookingClient({
                   >
                     <p className="font-semibold text-sm">{c.name}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      {c.surfaceType ?? "Standard"} &bull; {formatInr(c.basePriceInr)} per{" "}
-                      {formatDurationLabel(c.slotDurationMin)}
+                      {c.surfaceType ?? "Standard"} &bull;{" "}
+                      {venue.isFreeBooking || c.basePriceInr === 0
+                        ? "Free Booking (₹0)"
+                        : `${formatInr(c.basePriceInr)} per ${formatDurationLabel(
+                            c.slotDurationMin
+                          )}`}
                     </p>
                   </button>
                 ))}
@@ -591,6 +611,8 @@ export function VenueBookingClient({
                             ? "Elapsed"
                             : !win.available
                             ? `Needs ${formatDurationLabel(playDurationMin)}`
+                            : venue.isFreeBooking || win.totalPriceInr === 0
+                            ? "Free (₹0)"
                             : formatInr(win.totalPriceInr)}
                         </span>
                       </motion.button>
@@ -684,13 +706,17 @@ export function VenueBookingClient({
                     </span>
                   </div>
                   <div className="flex justify-between font-display text-base font-bold border-t border-border pt-2">
-                    <span>Slot Subtotal</span>
+                    <span>{venue.isFreeBooking ? "Booking Fee" : "Slot Subtotal"}</span>
                     <span className="text-primary">
-                      {formatInr(selectedWindow.totalPriceInr)}
+                      {venue.isFreeBooking || selectedWindow.totalPriceInr === 0
+                        ? "Free (₹0)"
+                        : formatInr(selectedWindow.totalPriceInr)}
                     </span>
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Apply promo codes &amp; view GST on the next step. Held exclusively for 8 minutes.
+                    {venue.isFreeBooking
+                      ? "No payment required. Held exclusively for 8 minutes while you confirm."
+                      : "Apply promo codes & view GST on the next step. Held exclusively for 8 minutes."}
                   </p>
                 </div>
               )}
@@ -704,11 +730,13 @@ export function VenueBookingClient({
                 {locking
                   ? "Locking Time..."
                   : selectedWindow
-                  ? `Lock ${formatDurationLabel(playDurationMin)} & Pay`
+                  ? venue.isFreeBooking
+                    ? `Reserve ${formatDurationLabel(playDurationMin)} (Free)`
+                    : `Lock ${formatDurationLabel(playDurationMin)} & Pay`
                   : "Select Start Time"}
               </Button>
 
-              {venue.coupons.length > 0 && (
+              {!venue.isFreeBooking && venue.coupons.length > 0 && (
                 <div className="rounded-xl border border-primary/30 bg-primary/10 p-3 text-xs space-y-1">
                   <p className="font-bold text-primary flex items-center gap-1">
                     <TicketPercent className="h-3.5 w-3.5" /> Available Venue Offer

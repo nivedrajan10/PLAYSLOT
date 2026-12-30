@@ -41,6 +41,12 @@ export async function POST(request: Request) {
   }
 
   const venueId = locks[0].court.venueId;
+  if (locks[0].court.venue.isFreeBooking) {
+    return NextResponse.json(
+      { error: "Free ground bookings do not require payment." },
+      { status: 400 }
+    );
+  }
   const subtotalInr = locks.reduce((s, l) => s + l.priceInr, 0);
 
   let discountInr = 0;

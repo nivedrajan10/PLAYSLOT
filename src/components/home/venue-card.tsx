@@ -21,6 +21,7 @@ export interface VenueCardData {
   reviewCount: number;
   distanceKm?: number | null;
   minPrice?: number;
+  isFreeBooking?: boolean;
   sports: { name: string; emoji: string; slug: string }[];
   isFavorited?: boolean;
 }
@@ -80,6 +81,11 @@ export function VenueCard({
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
 
           <div className="absolute top-3 left-3 flex items-center gap-1.5">
+            {venue.isFreeBooking && (
+              <Badge className="bg-emerald-500 text-white border-0 text-[11px] font-bold">
+                FREE GROUND
+              </Badge>
+            )}
             <Badge variant="solid" className="text-[11px]">
               {venue.isIndoor ? "Indoor" : "Outdoor"}
             </Badge>
@@ -138,14 +144,23 @@ export function VenueCard({
 
           <div className="flex items-center justify-between pt-1 border-t border-border/60">
             <div className="text-xs text-muted-foreground">
-              Starts from{" "}
-              <span className="font-display text-sm font-bold text-foreground">
-                {formatInr(venue.minPrice ?? 500)}
-              </span>
-              /slot
+              {venue.isFreeBooking || venue.minPrice === 0 ? (
+                <span className="font-display text-sm font-bold text-primary">
+                  Free Booking (₹0)
+                </span>
+              ) : (
+                <>
+                  Starts from{" "}
+                  <span className="font-display text-sm font-bold text-foreground">
+                    {formatInr(venue.minPrice ?? 500)}
+                  </span>
+                  /slot
+                </>
+              )}
             </div>
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary">
-              <Sparkles className="h-3 w-3" /> Book Slot
+              <Sparkles className="h-3 w-3" />{" "}
+              {venue.isFreeBooking ? "Book Free Slot" : "Book Slot"}
             </span>
           </div>
         </div>

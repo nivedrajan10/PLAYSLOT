@@ -27,6 +27,7 @@ export async function GET(request: Request) {
   const latParam = url.searchParams.get("lat");
   const lngParam = url.searchParams.get("lng");
   const radiusKm = Number(url.searchParams.get("radiusKm") || "0");
+  const freeOnly = url.searchParams.get("freeOnly") === "true";
   const userLat = latParam ? Number(latParam) : null;
   const userLng = lngParam ? Number(lngParam) : null;
 
@@ -34,6 +35,7 @@ export async function GET(request: Request) {
     prisma.venue.findMany({
       where: {
         status: "APPROVED",
+        isFreeBooking: freeOnly,
         ...(city ? { city } : {}),
         ...(indoorParam === "true" ? { isIndoor: true } : {}),
         ...(indoorParam === "false" ? { isIndoor: false } : {}),
@@ -99,9 +101,10 @@ export async function GET(request: Request) {
         amenities: v.amenities,
         amenitiesList: ams,
         isIndoor: v.isIndoor,
+        isFreeBooking: v.isFreeBooking,
         ratingAvg: v.ratingAvg,
         reviewCount: v.reviewCount,
-        minPrice: minP,
+        minPrice: v.isFreeBooking ? 0 : minP,
         sports,
         courts: v.courts,
         distanceKm,

@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Sparkles,
   Timer,
+  Trees,
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -23,13 +24,13 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const user = await getSessionUser();
 
-  const [sports, venuesRaw, unreadCount, favoriteRows] = await Promise.all([
+  const [sports, venuesRaw, freeGroundsCount, unreadCount, favoriteRows] = await Promise.all([
     prisma.sport.findMany({
       where: { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
     prisma.venue.findMany({
-      where: { status: "APPROVED" },
+      where: { status: "APPROVED", isFreeBooking: false },
       include: {
         courts: {
           where: { isActive: true },
@@ -38,6 +39,9 @@ export default async function HomePage() {
       },
       orderBy: [{ ratingAvg: "desc" }, { createdAt: "desc" }],
       take: 12,
+    }),
+    prisma.venue.count({
+      where: { status: "APPROVED", isFreeBooking: true },
     }),
     user
       ? prisma.notification.count({ where: { userId: user.id, isRead: false } })
@@ -72,6 +76,7 @@ export default async function HomePage() {
       photos: v.photos,
       amenities: v.amenities,
       isIndoor: v.isIndoor,
+      isFreeBooking: v.isFreeBooking,
       ratingAvg: v.ratingAvg,
       reviewCount: v.reviewCount,
       minPrice: minPrice === Infinity ? 500 : minPrice,
@@ -198,6 +203,40 @@ export default async function HomePage() {
               <span className="text-[10px] text-muted-foreground">{sport.defaultDurationMin}m slots</span>
             </Link>
           ))}
+        </div>
+      </section>
+
+      {/* Separate Section Callout: Free Community Sports Grounds */}
+      <section className="mx-auto max-w-7xl px-4 sm:px-6 pt-10">
+        <div className="rounded-3xl border border-primary/35 bg-gradient-to-r from-primary/15 via-primary/5 to-card p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-2xl">
+            <Badge className="gap-1.5">
+              <Trees className="h-3.5 w-3.5" /> Separate Free Booking Section &bull; ₹0
+            </Badge>
+            <h2 className="font-display text-2xl sm:text-3xl font-extrabold">
+              Free Community Sports Grounds
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Looking for shared public grounds with zero booking fee? Browse our dedicated Free Grounds section—only free grounds appear there, with the same calendar, duration picker, and double-booking guard.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+            <div className="rounded-2xl border border-border bg-background/80 px-4 py-2.5 text-center">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Live Free Grounds
+              </p>
+              <p className="font-display text-xl font-extrabold text-primary">
+                {freeGroundsCount} Available
+              </p>
+            </div>
+            <Button asChild size="lg" className="rounded-xl">
+              <Link href="/free-grounds">
+                <Trees className="h-4 w-4" />
+                Open Free Grounds
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </div>
         </div>
       </section>
 

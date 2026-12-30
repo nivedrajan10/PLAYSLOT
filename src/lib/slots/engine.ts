@@ -50,6 +50,9 @@ export function calculateSlotPrice(
   startMinute: number,
   timezone: string
 ): { priceInr: number; ruleType: string; ruleName: string | null } {
+  if (basePriceInr <= 0) {
+    return { priceInr: 0, ruleType: "FREE", ruleName: "Free Ground" };
+  }
   const dayOfWeek = getDayOfWeekForDate(slotDate, timezone);
 
   const matching = pricingRules
@@ -88,6 +91,9 @@ export function calculateAtomicBlockPrice(
   timezone: string,
   blockMinutes = ATOMIC_SLOT_STEP_MIN
 ): { priceInr: number; ruleType: string; ruleName: string | null } {
+  if (basePriceInr <= 0) {
+    return { priceInr: 0, ruleType: "FREE", ruleName: "Free Ground" };
+  }
   const full = calculateSlotPrice(
     basePriceInr,
     pricingRules,
@@ -427,15 +433,17 @@ export async function lockSlotsAtomically(params: {
           );
         }
 
-        const pricing = calculateAtomicBlockPrice(
-          court.basePriceInr,
-          court.slotDurationMin,
-          court.pricingRules,
-          params.slotDate,
-          start,
-          tz,
-          stepMin
-        );
+        const pricing = court.venue.isFreeBooking
+          ? { priceInr: 0, ruleType: "FREE", ruleName: "Free Ground" }
+          : calculateAtomicBlockPrice(
+              court.basePriceInr,
+              court.slotDurationMin,
+              court.pricingRules,
+              params.slotDate,
+              start,
+              tz,
+              stepMin
+            );
 
         // Unique constraint @@unique([courtId, slotDate, startMinute]) prevents parallel lock race!
         const lock = await tx.slotLock.create({
