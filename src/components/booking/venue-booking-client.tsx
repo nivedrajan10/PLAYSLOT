@@ -12,6 +12,7 @@ import {
   Lock,
   MapPin,
   Minus,
+  Navigation,
   Plus,
   ShieldCheck,
   Star,
@@ -24,6 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LeafletMap } from "@/components/map/leaflet-map";
 import { BookingCalendar } from "@/components/booking/booking-calendar";
+import { getGoogleMapsDirectionsUrl } from "@/lib/geo";
 import {
   formatDurationLabel,
   formatInr,
@@ -331,7 +333,7 @@ export function VenueBookingClient({
           <LeafletMap
             centerLat={venue.latitude}
             centerLng={venue.longitude}
-            zoom={14}
+            zoom={16}
             heightClass="h-52 lg:h-56"
             markers={[
               {
@@ -340,15 +342,26 @@ export function VenueBookingClient({
                 subtitle: venue.address,
                 lat: venue.latitude,
                 lng: venue.longitude,
+                isFree: Boolean(venue.isFreeBooking),
               },
             ]}
           />
-          <div className="rounded-2xl border border-border bg-card p-3.5 text-xs space-y-1">
+          <div className="rounded-2xl border border-border bg-card p-3.5 text-xs space-y-2">
             <p className="font-semibold flex items-center gap-1.5">
               <ShieldCheck className="h-4 w-4 text-primary" /> Cancellation Policy:{" "}
               <span className="text-primary">{venue.cancellationPolicy.replace(/_/g, " ")}</span>
             </p>
-            <p className="text-muted-foreground">Contact: {venue.phone}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-muted-foreground">Contact: {venue.phone}</p>
+              <a
+                href={getGoogleMapsDirectionsUrl(venue.latitude, venue.longitude)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-primary hover:underline shrink-0"
+              >
+                <Navigation className="h-3.5 w-3.5" /> Get Directions
+              </a>
+            </div>
           </div>
         </div>
       </div>

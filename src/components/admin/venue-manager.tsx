@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Upload, Plus, MapPin, Trash2, ExternalLink, Trees } from "lucide-react";
+import { Upload, Plus, MapPin, Trash2, ExternalLink, Trees, X } from "lucide-react";
 import { toast } from "sonner";
 import { PortalShell } from "@/components/layout/portal-shell";
 import { ADMIN_NAV } from "@/components/layout/portal-nav";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { LeafletMap } from "@/components/map/leaflet-map";
+import { LocationPicker } from "@/components/map/location-picker";
 import { safeJsonParse, formatInr } from "@/lib/utils";
 
 const AMENITY_OPTIONS = [
@@ -36,6 +36,8 @@ interface VenueRow {
   slug: string;
   city: string;
   address: string;
+  latitude: number;
+  longitude: number;
   status: string;
   isIndoor: boolean;
   isFreeBooking: boolean;
@@ -87,6 +89,15 @@ export function VenueManager({ mode }: { mode: "paid" | "free" }) {
   const [capacity, setCapacity] = useState(12);
 
   const [saving, setSaving] = useState(false);
+  const [editingPinVenue, setEditingPinVenue] = useState<{
+    id: string;
+    name: string;
+    address: string;
+    city: string;
+    lat: number;
+    lng: number;
+  } | null>(null);
+  const [savingPin, setSavingPin] = useState(false);
 
   async function load() {
     const scope = isFree ? "free" : "paid";
@@ -211,6 +222,32 @@ export function VenueManager({ mode }: { mode: "paid" | "free" }) {
     }
     toast.success(`Removed ${venueName}`);
     load();
+  }
+
+  async function handleSavePin() {
+    if (!editingPinVenue) return;
+    setSavingPin(true);
+    try {
+      const res = await fetch("/api/admin/venues", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingPinVenue.id,
+          latitude: editingPinVenue.lat,
+          longitude: editingPinVenue.lng,
+        }),
+      });
+      if (!res.ok) {
+        const d = await res.json();
+        toast.error(d.error ?? "Failed to update map pin");
+        return;
+      }
+      toast.success(`Updated exact map pin for ${editingPinVenue.name}`);
+      setEditingPinVenue(null);
+      load();
+    } finally {
+      setSavingPin(false);
+    }
   }
 
   return (
@@ -493,21 +530,19 @@ export function VenueManager({ mode }: { mode: "paid" | "free" }) {
                 />
               </div>
 
-              <div className="space-y-1">
-                <Label>
-                  Pin Location on Map ({lat}, {lng})
-                </Label>
-                <LeafletMap
-                  centerLat={lat}
-                  centerLng={lng}
-                  interactivePicker
-                  onPickLocation={(newLat, newLng) => {
-                    setLat(newLat);
-                    setLng(newLng);
-                  }}
-                  heightClass="h-44"
-                />
-              </div>
+              <LocationPicker
+                lat={lat}
+                lng={lng}
+                defaultSearchHint={[address, city].filter(Boolean).join(", ")}
+                onChange={(newLat, newLng) => {
+                  setLat(newLat);
+                  setLng(newLng);
+                }}
+                onSuggestCity={(suggested) => {
+                  if (!city.trim()) setCity(suggested);
+                }}
+                heightClass="h-56"
+              />
 
               <div className="space-y-1">
                 <Label htmlFor="v-photo">
@@ -593,6 +628,22 @@ export function VenueManager({ mode }: { mode: "paid" | "free" }) {
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setEditingPinVenue({
+                              id: v.id,
+                              name: v.name,
+                              address: v.address,
+                              city: v.city,
+                              lat: v.latitude,
+                              lng: v.longitude,
+                            })
+                          }
+                        >
+                          <MapPin className="h-3.5 w-3.5 text-primary" /> Fix Pin
+                        </Button>
                         <Button asChild size="sm" variant="ghost">
                           <Link href={`/venues/${v.slug}`}>
                             <ExternalLink className="h-3.5 w-3.5" /> View
@@ -643,6 +694,57 @@ export function VenueManager({ mode }: { mode: "paid" | "free" }) {
           </CardContent>
         </Card>
       </div>
+
+      {editingPinVenue && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <Card className="w-full max-w-xl border-primary/50">
+            <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+              <div>
+                <CardTitle className="text-lg">
+                  Update Exact Map Pin — {editingPinVenue.name}
+                </CardTitle>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {editingPinVenue.address}, {editingPinVenue.city}
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label="Close pin editor"
+                onClick={() => setEditingPinVenue(null)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <LocationPicker
+                lat={editingPinVenue.lat}
+                lng={editingPinVenue.lng}
+                defaultSearchHint={`${editingPinVenue.name}, ${editingPinVenue.address}, ${editingPinVenue.city}`}
+                onChange={(newLat, newLng) =>
+                  setEditingPinVenue((prev) =>
+                    prev ? { ...prev, lat: newLat, lng: newLng } : null
+                  )
+                }
+                heightClass="h-72"
+              />
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditingPinVenue(null)}
+                >
+                  Cancel
+                </Button>
+                <Button type="button" disabled={savingPin} onClick={handleSavePin}>
+                  {savingPin ? "Saving Pin..." : "Save Exact Pin"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </PortalShell>
   );
 }

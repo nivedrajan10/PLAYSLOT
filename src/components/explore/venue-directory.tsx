@@ -117,7 +117,8 @@ function VenueDirectoryContent({ mode }: { mode: "paid" | "free" }) {
       },
       () => {
         toast.error("Location permission denied");
-      }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
   }
 
@@ -409,7 +410,8 @@ function VenueDirectoryContent({ mode }: { mode: "paid" | "free" }) {
           <LeafletMap
             centerLat={mapCenter.lat}
             centerLng={mapCenter.lng}
-            zoom={11}
+            zoom={12}
+            userLocation={coords}
             heightClass="h-[520px]"
             markers={venues.map((v) => ({
               id: v.id,
@@ -420,6 +422,7 @@ function VenueDirectoryContent({ mode }: { mode: "paid" | "free" }) {
               lat: v.latitude,
               lng: v.longitude,
               href: `/venues/${v.slug}`,
+              isFree: Boolean(v.isFreeBooking),
             }))}
           />
         ) : (
