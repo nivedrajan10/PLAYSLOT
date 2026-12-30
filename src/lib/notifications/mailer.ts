@@ -65,6 +65,10 @@ export async function sendEmail(params: {
 
     if (resendKey) {
       provider = "RESEND";
+      const resendFrom =
+        !process.env.EMAIL_FROM || process.env.EMAIL_FROM.includes(".local")
+          ? "PlaySlot <onboarding@resend.dev>"
+          : from;
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -72,7 +76,7 @@ export async function sendEmail(params: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          from,
+          from: resendFrom,
           to: params.to,
           subject: params.subject,
           html: params.html,
@@ -86,6 +90,10 @@ export async function sendEmail(params: {
     } else if (smtpHost && smtpUser && smtpPass) {
       provider = "SMTP";
       const port = Number(process.env.SMTP_PORT || 587);
+      const smtpFrom =
+        !process.env.EMAIL_FROM || process.env.EMAIL_FROM.includes(".local")
+          ? `PlaySlot <${smtpUser}>`
+          : from;
       const transporter = nodemailer.createTransport({
         host: smtpHost,
         port,
@@ -96,7 +104,7 @@ export async function sendEmail(params: {
         },
       });
       await transporter.sendMail({
-        from,
+        from: smtpFrom,
         to: params.to,
         subject: params.subject,
         html: params.html,
