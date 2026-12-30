@@ -53,6 +53,7 @@ export async function verifySessionToken(
   try {
     const { payload } = await jwtVerify(token, getJwtSecret());
     if (
+      payload.purpose !== undefined ||
       typeof payload.sub !== "string" ||
       typeof payload.email !== "string" ||
       typeof payload.role !== "string"
@@ -67,6 +68,45 @@ export async function verifySessionToken(
       status: typeof payload.status === "string" ? payload.status : "ACTIVE",
       rememberMe:
         typeof payload.rememberMe === "boolean" ? payload.rememberMe : true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export interface PasswordResetTokenPayload {
+  sub: string;
+  otpId: string;
+  email: string;
+}
+
+export async function signPasswordResetToken(
+  payload: PasswordResetTokenPayload
+): Promise<string> {
+  return new SignJWT({ ...payload, purpose: "password_reset" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("10m")
+    .sign(getJwtSecret());
+}
+
+export async function verifyPasswordResetToken(
+  token: string
+): Promise<PasswordResetTokenPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, getJwtSecret());
+    if (
+      payload.purpose !== "password_reset" ||
+      typeof payload.sub !== "string" ||
+      typeof payload.otpId !== "string" ||
+      typeof payload.email !== "string"
+    ) {
+      return null;
+    }
+    return {
+      sub: payload.sub,
+      otpId: payload.otpId,
+      email: payload.email,
     };
   } catch {
     return null;

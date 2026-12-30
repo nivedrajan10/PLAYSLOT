@@ -35,3 +35,39 @@ export const googleDevLoginSchema = z.object({
   email: z.string().email().transform((v) => v.toLowerCase().trim()),
   name: z.string().min(2).max(80).optional(),
 });
+
+export const forgotPasswordRequestSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email("Enter a valid email address")
+    .transform((v) => v.toLowerCase()),
+});
+
+export const forgotPasswordVerifySchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email("Enter a valid email address")
+    .transform((v) => v.toLowerCase()),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Enter the 6-digit verification code"),
+});
+
+export const resetPasswordSchema = z.object({
+  resetToken: z.string().min(10, "Verification session expired. Please try again."),
+  newPassword: z
+    .string()
+    .min(8, "New password must be at least 8 characters")
+    .max(100, "Password is too long"),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().optional().default(""),
+  newPassword: z
+    .string()
+    .min(8, "New password must be at least 8 characters")
+    .max(100, "Password is too long"),
+});

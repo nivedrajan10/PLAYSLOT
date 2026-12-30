@@ -141,19 +141,27 @@ function AdminLoginForm() {
                 </button>
               </div>
             </div>
-            <label
-              htmlFor="admin-remember-me"
-              className="flex cursor-pointer items-center gap-2 pt-0.5 text-sm text-foreground select-none"
-            >
-              <input
-                id="admin-remember-me"
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
-              />
-              <span>Remember me for 30 days</span>
-            </label>
+            <div className="flex items-center justify-between pt-0.5">
+              <label
+                htmlFor="admin-remember-me"
+                className="flex cursor-pointer items-center gap-2 text-sm text-foreground select-none"
+              >
+                <input
+                  id="admin-remember-me"
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                />
+                <span>Remember me for 30 days</span>
+              </label>
+              <Link
+                href="/forgot-password?portal=VENUE_ADMIN"
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <Button type="submit" className="w-full" disabled={loading}>
               <Lock className="h-4 w-4" />
               {loading ? "Signing in..." : "Sign In as Admin"}

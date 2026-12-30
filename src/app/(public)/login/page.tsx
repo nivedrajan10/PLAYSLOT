@@ -151,6 +151,12 @@ function PlayerLoginForm() {
                 />
                 <span>Remember me for 30 days</span>
               </label>
+              <Link
+                href="/forgot-password"
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                Forgot password?
+              </Link>
             </div>
             <Button type="submit" className="w-full" size="lg" disabled={loading}>
               <Lock className="h-4 w-4" />

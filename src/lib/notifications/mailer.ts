@@ -12,6 +12,16 @@ interface SendNotificationParams {
   emailHtml?: string;
 }
 
+export function isEmailDeliveryConfigured(): boolean {
+  const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
+  const hasSmtp = Boolean(
+    process.env.SMTP_HOST?.trim() &&
+      process.env.SMTP_USER?.trim() &&
+      process.env.SMTP_PASS?.trim()
+  );
+  return hasResend || hasSmtp;
+}
+
 export async function dispatchNotification(params: SendNotificationParams) {
   const notification = await prisma.notification.create({
     data: {
@@ -41,17 +51,24 @@ export async function sendEmail(params: {
   to: string;
   subject: string;
   html: string;
-}) {
+}): Promise<{ delivered: boolean; provider: string; error?: string }> {
   const from = process.env.EMAIL_FROM || "PlaySlot <noreply@playslot.local>";
   let provider = "DEV_INBOX";
+  let delivered = false;
+  let deliveryError: string | undefined;
 
   try {
-    if (process.env.RESEND_API_KEY) {
+    const resendKey = process.env.RESEND_API_KEY?.trim();
+    const smtpHost = process.env.SMTP_HOST?.trim();
+    const smtpUser = process.env.SMTP_USER?.trim();
+    const smtpPass = process.env.SMTP_PASS?.trim();
+
+    if (resendKey) {
       provider = "RESEND";
-      await fetch("https://api.resend.com/emails", {
+      const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          Authorization: `Bearer ${resendKey}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -61,14 +78,21 @@ export async function sendEmail(params: {
           html: params.html,
         }),
       });
-    } else if (process.env.SMTP_HOST && process.env.SMTP_USER) {
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Resend API error (${res.status}): ${errText}`);
+      }
+      delivered = true;
+    } else if (smtpHost && smtpUser && smtpPass) {
       provider = "SMTP";
+      const port = Number(process.env.SMTP_PORT || 587);
       const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
-        port: Number(process.env.SMTP_PORT || 587),
+        host: smtpHost,
+        port,
+        secure: port === 465,
         auth: {
-          user: process.env.SMTP_USER,
-          pass: process.env.SMTP_PASS,
+          user: smtpUser,
+          pass: smtpPass,
         },
       });
       await transporter.sendMail({
@@ -77,8 +101,10 @@ export async function sendEmail(params: {
         subject: params.subject,
         html: params.html,
       });
+      delivered = true;
     }
   } catch (err) {
+    deliveryError = err instanceof Error ? err.message : "Email delivery failed";
     console.error("Email send fallback to log:", err);
   }
 
@@ -88,7 +114,9 @@ export async function sendEmail(params: {
       subject: params.subject,
       htmlBody: params.html,
       provider,
-      status: "SENT",
+      status: deliveryError ? "FAILED" : delivered ? "SENT" : "LOGGED_DEV",
     },
   });
+
+  return { delivered, provider, error: deliveryError };
 }

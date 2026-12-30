@@ -6,13 +6,23 @@ import {
   REMEMBER_ME_MAX_AGE_SEC,
   SESSION_COOKIE_NAME,
   signGoogleOAuthState,
+  signPasswordResetToken,
   signSessionToken,
   verifyGoogleOAuthState,
+  verifyPasswordResetToken,
   verifySessionToken,
 } from "@/lib/auth/jwt";
 import { attachSessionCookie } from "@/lib/auth/session";
 import { GET as googleAuthGet } from "@/app/api/auth/google/route";
-import { loginSchema, signupSchema } from "@/lib/validators/auth";
+import { POST as forgotPasswordPost } from "@/app/api/auth/forgot-password/route";
+import {
+  changePasswordSchema,
+  forgotPasswordRequestSchema,
+  forgotPasswordVerifySchema,
+  loginSchema,
+  resetPasswordSchema,
+  signupSchema,
+} from "@/lib/validators/auth";
 
 describe("30-Day Remember Me Session & Cookies", () => {
   const basePayload = {
@@ -143,5 +153,90 @@ describe("Google OAuth Initiation & State Token", () => {
     expect(decoded?.state).toBe(target.searchParams.get("state"));
     expect(decoded?.rememberMe).toBe(true);
     expect(decoded?.next).toBe("/bookings");
+  });
+});
+
+describe("Forgot Password Verification & Reset Tokens", () => {
+  const prevEnv = {
+    NODE_ENV: process.env.NODE_ENV,
+    RESEND_API_KEY: process.env.RESEND_API_KEY,
+    SMTP_HOST: process.env.SMTP_HOST,
+    SMTP_USER: process.env.SMTP_USER,
+    SMTP_PASS: process.env.SMTP_PASS,
+  };
+
+  afterEach(() => {
+    Object.assign(process.env, prevEnv);
+  });
+
+  it("issues password reset tokens that cannot be used as login session tokens", async () => {
+    const resetToken = await signPasswordResetToken({
+      sub: "user_1",
+      otpId: "otp_1",
+      email: "player@playslot.in",
+    });
+
+    const verifiedReset = await verifyPasswordResetToken(resetToken);
+    expect(verifiedReset).toEqual({
+      sub: "user_1",
+      otpId: "otp_1",
+      email: "player@playslot.in",
+    });
+
+    const asSession = await verifySessionToken(resetToken);
+    expect(asSession).toBeNull();
+  });
+
+  it("validates forgot/verify/reset/change password schemas", () => {
+    expect(
+      forgotPasswordRequestSchema.parse({ email: "  User@Example.com " }).email
+    ).toBe("user@example.com");
+
+    expect(
+      forgotPasswordVerifySchema.parse({
+        email: "user@example.com",
+        code: "482910",
+      }).code
+    ).toBe("482910");
+
+    expect(() =>
+      forgotPasswordVerifySchema.parse({
+        email: "user@example.com",
+        code: "12ab",
+      })
+    ).toThrow();
+
+    expect(() =>
+      resetPasswordSchema.parse({
+        resetToken: "valid-token-value",
+        newPassword: "short",
+      })
+    ).toThrow();
+
+    expect(
+      changePasswordSchema.parse({
+        currentPassword: "oldPassword123",
+        newPassword: "newPassword123",
+      }).newPassword
+    ).toBe("newPassword123");
+  });
+
+  it("returns 503 in production when email delivery provider is not configured", async () => {
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    delete process.env.RESEND_API_KEY;
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+
+    const req = new Request("https://playslot-henna.vercel.app/api/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "player@playslot.in" }),
+    });
+
+    const res = await forgotPasswordPost(req);
+    expect(res.status).toBe(503);
+    const data = await res.json();
+    expect(data.error).toContain("Email verification is not configured");
   });
 });

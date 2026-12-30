@@ -121,9 +121,19 @@ export function PublicShell({
                   </Button>
                 )}
 
-                <span className="hidden sm:inline-block text-sm font-medium px-2">
-                  {user.name.split(" ")[0]}
-                </span>
+                {user.role === "USER" ? (
+                  <Link
+                    href="/profile"
+                    className="hidden sm:inline-block text-sm font-medium px-2 hover:text-primary transition-colors"
+                    title="Account & Password Settings"
+                  >
+                    {user.name.split(" ")[0]}
+                  </Link>
+                ) : (
+                  <span className="hidden sm:inline-block text-sm font-medium px-2">
+                    {user.name.split(" ")[0]}
+                  </span>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
